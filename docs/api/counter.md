@@ -37,6 +37,8 @@ addids(uri: string, num: number, targetService?: string): Promise<number | null>
 const next = await vtecxnext.addids('/counter/order', 1)
 ```
 
+> カウンタの加算は、エントリの登録・更新とは別に確定する。在庫数などをエントリの更新と必ずそろえたい場合は、エントリの数値項目を `put` の `?_increment` で加算する（data.md の「数値項目の加算」）。
+
 ---
 
 ## カウンタ参照・設定
