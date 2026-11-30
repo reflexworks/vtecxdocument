@@ -1,6 +1,6 @@
 # vtecxnext API インデックス
 
-`@vtecx/vtecxnext` v2.3.1 の全メソッド一覧です。
+`@vtecx/vtecxnext` v3.3.2 の全メソッド一覧です。
 
 公式リファレンス: https://zenn.dev/vtecx/articles/6a02ab2440ef05
 
@@ -31,7 +31,7 @@
 
 ### 認証・セッション
 `isLoggedin` / `uid` / `account` / `service` / `now` / `rxid` / `whoami` /
-`login` / `loginWithRxid` / `loginWithTotp` / `logout`
+`login` / `loginWithWsseApiKey` / `loginWithRxid` / `loginWithTotp` / `logout`
 
 ### データ操作
 `getEntry` / `getFeed` / `getFeedResponse` / `count` / `countResponse` /
@@ -76,10 +76,10 @@
 `queryRDB` / `queryRDBCsv` / `execRDB`
 
 ### PDF・署名
-`toPdf` / `putSignature` / `putSignatures` / `deleteSignature` / `checkSignature`
+`toPdf` / `putPdf` / `putSignature` / `putSignatures` / `deleteSignature` / `checkSignature`
 
 ### OAuth・TOTP
-`oauthLine` / `oauthCallbackLine` / `mergeOAuthUserLine` /
+`oauthLine` / `oauthCallbackLine` / `mergeOAuthUserLine` / `mergeOAuthUserVerify` /
 `getTotpLink` / `createTotp` / `deleteTotp` / `loginWithTotp` / `changeTdid`
 
 ### ACL・エイリアス
@@ -88,7 +88,8 @@
 ### ユーティリティ
 `getParameter` / `hasParameter` / `buffer` / `isBlank` / `null2blank` /
 `checkXRequestedWith` / `setResponseHeader` / `response` / `sendMessage` /
-`property` / `log` / `isVtecxNextError` / `verifyRecaptcha`
+`property` / `log` / `isVtecxNextError` / `verifyRecaptcha` /
+`accesscount` / `storageusage` / `batchjobexectime` / `updateIndex` / `deleteIndex`
 
 ---
 
@@ -100,16 +101,26 @@ import { VtecxNext } from '@vtecx/vtecxnext'
 // Next.js API Route 内で初期化
 const vtecxnext = new VtecxNext(req)
 
-// バッチ処理（アクセストークン使用）
-const vtecxnext = new VtecxNext(undefined, accessToken)
+// Server Action（引数なし。Cookie は next/headers の cookies() を使う）
+const vtecxnext = new VtecxNext()
+
+// アクセストークンを使う処理（init() でセッションを作ってから使う）
+const vtecxnext = new VtecxNext(accessToken)
+await vtecxnext.init()
 ```
+
+- 接続先は環境変数 `VTECX_URL`・`VTECX_SERVICENAME`・`VTECX_APIKEY` で指定する。最後の引数に `{ vtecxUrl, vtecxServiceName, vtecxApiKey }`（`VtecxNextOptions`）を渡すと、環境変数の代わりに使われる。
+- 連携先サービスにアクセスする場合（`targetService`）は、環境変数 `SERVICEKEY_{サービス名}` にそのサービスのサービスキーを設定する。サービス名を環境変数名に使えない場合は、`SERVICELINKAGE_{n}` にサービス名、`SERVICEKEY_{n}` にサービスキーを設定する（`n` は 1〜10）。
+- batchjob では、初期化済みのインスタンスが `run` に渡されるので、自分で生成しない（[batchjob.md](../batchjob.md)）。
 
 ## エラークラス
 
 | クラス | 説明 |
 | --- | --- |
-| `VtecxNextError` | vte.cx 関連エラー |
-| `FetchError` | fetch 処理エラー（VtecxNextError を継承） |
+| `VtecxNextError` | vte.cx がエラーを返した場合など。`status`（HTTP ステータス）と `message`（vte.cx のメッセージ）を持つ |
+| `FetchError` | vte.cx との通信そのものの失敗（`VtecxNextError` を継承。`status` は 500） |
+
+vte.cx がエラーを返すと、メソッドは値を返さずに `VtecxNextError` をスローする（`login` などのログイン系を除く）。データがない場合（204）はエラーではなく `null` を返す。
 
 ```typescript
 import { isVtecxNextError } from '@vtecx/vtecxnext'

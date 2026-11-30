@@ -39,7 +39,15 @@ export const GET = async (req: NextRequest): Promise<Response> => {
 }
 ```
 
-コンストラクタは `req?: NextRequest` と `accessToken?: string` を受け取る。
+コンストラクタの呼び方は次のとおり（詳細は [api/index.md](api/index.md#初期化)）。
+
+| 呼び方 | 用途 |
+| --- | --- |
+| `new VtecxNext(req)` | API Route。リクエストの Cookie・ボディを使う |
+| `new VtecxNext()` | Server Action。Cookie は `next/headers` の `cookies()` を使う |
+| `new VtecxNext(accessToken)` の後に `await vtecxnext.init()` | アクセストークンで処理する場合 |
+
+接続先は環境変数 `VTECX_URL`・`VTECX_SERVICENAME`・`VTECX_APIKEY`、または最後の引数の `VtecxNextOptions` で指定する。
 
 ---
 
@@ -48,7 +56,7 @@ export const GET = async (req: NextRequest): Promise<Response> => {
 → 一覧は [api/auth.md](api/auth.md)
 
 ```typescript
-const uid = await vtecxnext.uid()          // ログインユーザーの UID（未ログインはエラー）
+const uid = await vtecxnext.uid()          // ログインユーザーの UID（未ログインは 401 をスロー）
 const email = await vtecxnext.account()    // アカウント名（メールアドレス）
 const serviceName = await vtecxnext.service()  // サービス名
 
@@ -65,7 +73,7 @@ if (!loggedIn) {
 → 一覧・戻り値の型は [api/data.md](api/data.md)
 
 ```typescript
-// 一覧（ページング不要）。データなしは null / undefined（204）
+// 一覧（ページング不要）。データなし（204）は null
 const entries = await vtecxnext.getFeed('/crm/customer')
 
 // 1件取得。データなしは null（204）
@@ -111,44 +119,32 @@ const info = await vtecxnext.pagination('/crm/customer?l=25', '1,50')
 
 ```typescript
 // post: uri 配下に自動採番して登録
-await vtecxnext.post({
-  feed: {
-    entry: [{
-      customer: { name: '株式会社テスト' },
-      contributor: [{ uri: 'urn:vte.cx:acl:/_group/$admin,CURD' }],
-    }]
-  }
-}, '/crm/customer')
+await vtecxnext.post([{
+  customer: { name: '株式会社テスト' },
+  contributor: [{ uri: 'urn:vte.cx:acl:/_group/$admin,CURD' }],
+}], '/crm/customer')
 
 // put（新規登録）: キーを指定して登録。ACL（contributor）は作成時に付ける
-await vtecxnext.put({
-  feed: {
-    entry: [
-      {
-        link: [{ ___rel: 'self', ___href: '/crm/customer/0000000001' }],
-        customer: { name: '株式会社テスト', status: 'active' },
-        contributor: [
-          { uri: 'urn:vte.cx:acl:/_group/$admin,CURD' },
-          { uri: `urn:vte.cx:acl:${uid},CURD` },
-        ],
-      },
-    ]
-  }
-})
+await vtecxnext.put([
+  {
+    link: [{ ___rel: 'self', ___href: '/crm/customer/0000000001' }],
+    customer: { name: '株式会社テスト', status: 'active' },
+    contributor: [
+      { uri: 'urn:vte.cx:acl:/_group/$admin,CURD' },
+      { uri: `urn:vte.cx:acl:${uid},CURD` },
+    ],
+  },
+])
 
 // put（更新）: contributor は送らない。最上位の項目（customer）は丸ごと送る
 const existing = await vtecxnext.getEntry('/crm/customer/0000000001')
-await vtecxnext.put({
-  feed: {
-    entry: [
-      {
-        link: [{ ___rel: 'self', ___href: '/crm/customer/0000000001' }],
-        id: existing?.id, // 楽観ロック。他の更新と競合したら 409
-        customer: { ...existing?.customer, status: 'inactive' },
-      },
-    ]
-  }
-})
+await vtecxnext.put([
+  {
+    link: [{ ___rel: 'self', ___href: '/crm/customer/0000000001' }],
+    id: existing?.id, // 楽観ロック。他の更新と競合したら 409
+    customer: { ...existing?.customer, status: 'inactive' },
+  },
+])
 ```
 
 **更新の注意**（詳細は [framework.md](framework.md#contributor-は作成時に確定させる-更新では送らない)）:
@@ -171,14 +167,10 @@ await vtecxnext.deleteEntry('/crm/customer/0000000001')
 await vtecxnext.deleteEntry(`/crm/member/${uid}/0000000001`)
 
 // 複数一括削除
-await vtecxnext.deleteEntries({
-  feed: {
-    entry: [
-      { link: [{ ___rel: 'self', ___href: '/crm/customer/0000000001' }] },
-      { link: [{ ___rel: 'self', ___href: '/crm/customer/0000000002' }] },
-    ]
-  }
-})
+await vtecxnext.deleteEntries([
+  { link: [{ ___rel: 'self', ___href: '/crm/customer/0000000001' }] },
+  { link: [{ ___rel: 'self', ___href: '/crm/customer/0000000002' }] },
+])
 ```
 
 - `deleteEntry` / `deleteEntries` / `deleteFolder` は **BDB だけ**を削除する。`putBDBQ` で BQ にも書いたデータは `deleteBDBQ` で削除する（下の「BDB と BigQuery の同時更新」）。
@@ -244,9 +236,9 @@ await vtecxnext.changepass(newpswd, undefined, passresetToken)
 → 一覧は [api/counter.md](api/counter.md)
 
 ```typescript
-// 連番採番（"開始,終了" 形式の文字列を返す）
-const range = await vtecxnext.allocids('/crm/customer/_ids', 1)
-const id = range.split(',')[0].padStart(10, '0')  // "0000000042"
+// 連番採番（払い出した番号をカンマ区切りの文字列で返す。num=1 なら "42"）
+const ids = await vtecxnext.allocids('/crm/customer/_ids', 1)
+const id = ids.split(',')[0].padStart(10, '0')  // "0000000042"
 
 // カウンタ加算・参照
 const count = await vtecxnext.addids('/crm/counter', 1)
@@ -277,7 +269,7 @@ const isSales = await vtecxnext.isGroupMember('/_group/sales')
 const rxid = vtecxnext.getParameter('_RXID') ?? ''
 const page = parseInt(vtecxnext.getParameter('n') ?? '1', 10)
 
-// CSRF 対策（API ルートの先頭で必ず呼ぶ）
+// CSRF 対策（API ルートの先頭で必ず呼ぶ。X- で始まるヘッダか Authorization がなければ 401 の Response）
 const result = vtecxnext.checkXRequestedWith()
 if (result) return result
 
@@ -285,7 +277,7 @@ if (result) return result
 return vtecxnext.response(200, { feed: { title: 'ok' } })
 return vtecxnext.response(401, { feed: { title: 'Unauthorized.' } })
 
-// ログ登録（title デフォルト: 'JavaScript'）
+// ログ登録（title デフォルト: 'JavaScript'、subtitle デフォルト: 'INFO'）
 await vtecxnext.log('処理完了', 'MyApp', 'INFO')
 ```
 
@@ -306,7 +298,7 @@ const hashedPassword = getHashpass(rawPassword)
 
 ## エラーハンドリング
 
-エラー時の戻り値: `{ feed: { title: string } }`
+vte.cx がエラーを返すと、メソッドは値を返さずに `VtecxNextError` をスローする（`status` に HTTP ステータス、`message` に vte.cx のメッセージ）。`login` などのログイン系は例外をスローせず、戻り値の `status` で結果を返す。
 
 ```typescript
 try {
@@ -331,7 +323,8 @@ if (isVtecxNextError(e)) {
 
 | status | 意味 | 対処 |
 | --- | --- | --- |
-| 204 | データなし（エラーではない） | 戻り値が `null` / `undefined` |
+| 204 | データなし（エラーではない。スローされない） | 戻り値が `null` |
 | 400 | 入力エラー。`Property 'contributor' is not writeable.`、template の範囲外（`Minimum number of '…' not met.`）など | 更新で contributor を送っていないか、値の範囲を確認する |
-| 403 | 権限なし・セッション切れ | ACL を確認する。セッション切れはログイン画面へ |
+| 401 | 未ログイン（セッション切れ）で `uid()` などを呼んだ、認証失敗 | ログイン画面へ |
+| 403 | 権限なし（未ログインで保護されたデータにアクセスした場合も 403） | ACL を確認する。未ログインならログイン画面へ |
 | 409 | リビジョン不一致、または同じキーへの同時書き込み | 最新を読み直して再実行する |

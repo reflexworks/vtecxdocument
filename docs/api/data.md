@@ -9,10 +9,10 @@
 ### `getEntry(uri, targetService?)`
 
 ```typescript
-getEntry(uri: string, targetService?: string): Promise<any>
+getEntry(uri: string, targetService?: string): Promise<Entry|undefined>
 ```
 
-指定した URI のエントリを 1 件取得する。データが存在しない場合は `null` / `undefined`（204）を返す。
+指定した URI のエントリを 1 件取得する。データが存在しない場合（204）は `null` を返す（型定義上は `undefined`。`== null` で判定する）。
 
 ```typescript
 const entry = await vtecxnext.getEntry('/crm/customer/0000000001')
@@ -31,10 +31,12 @@ if (entry == null) {
 ### `getFeed(uri, targetService?)`
 
 ```typescript
-getFeed(uri: string, targetService?: string): Promise<any>
+getFeed(uri: string, targetService?: string): Promise<Entry[]|undefined>
 ```
 
-指定した URI 配下のエントリ一覧を取得する。データが存在しない場合は `null` / `undefined`（204）を返す。
+指定した URI 配下のエントリ一覧を取得する。データが存在しない場合（204）は `null` を返す（`== null` で判定する）。
+
+- 1 回で返る件数には上限がある。続きがある場合は `getFeedResponse` のヘッダ `x-vtecx-nextpage` にカーソルが返る（`getFeed` では捨てられる）。全件が要る少量データは `?l=*` を付ける。
 
 ```typescript
 const entries = await vtecxnext.getFeed('/crm/customer')
@@ -45,10 +47,10 @@ const entries = await vtecxnext.getFeed('/crm/customer')
 ### `getFeedResponse(uri, targetService?)`
 
 ```typescript
-getFeedResponse(uri: string, targetService?: string): Promise<VtecxResponse>
+getFeedResponse(uri: string, targetService?: string): Promise<VtecxResponse<Entry[]|undefined>>
 ```
 
-`getFeed` と同様だが、ステータスコードやヘッダを含む `VtecxResponse` 形式で返す。
+`getFeed` と同様だが、ステータスコードやヘッダを含む `VtecxResponse` 形式で返す。続きのデータがある場合、`header['x-vtecx-nextpage']` にカーソルが入る。次は URI に `p={カーソル}` を付けて取得する。
 
 ---
 
@@ -58,7 +60,7 @@ getFeedResponse(uri: string, targetService?: string): Promise<VtecxResponse>
 count(uri: string, targetService?: string): Promise<number | null>
 ```
 
-検索条件にマッチするエントリの件数を返す。
+検索条件にマッチするエントリの件数を返す。0 件の場合は `null`。1 回で数えきれない場合は、カーソルをたどって合計する（URI に `p` を指定した場合はその 1 回分だけ）。
 
 ```typescript
 const total = await vtecxnext.count('/crm/customer?f&customer.status-eq-active')
@@ -69,10 +71,10 @@ const total = await vtecxnext.count('/crm/customer?f&customer.status-eq-active')
 ### `countResponse(uri, targetService?)`
 
 ```typescript
-countResponse(uri: string, targetService?: string): Promise<VtecxResponse>
+countResponse(uri: string, targetService?: string): Promise<VtecxResponse<MessageResponse>>
 ```
 
-`count` と同様だが `VtecxResponse` 形式で返す。
+`count` と同様だが `VtecxResponse` 形式で返す（1 回分。続きは `header['x-vtecx-nextpage']`）。
 
 ---
 
@@ -81,15 +83,15 @@ countResponse(uri: string, targetService?: string): Promise<VtecxResponse>
 ### `post(feed, uri?, targetService?)`
 
 ```typescript
-post(feed: any, uri?: string, targetService?: string): Promise<any>
+post(feed: Entry[], uri?: string, targetService?: string): Promise<Entry[]|MessageResponse>
 ```
 
-エントリを新規登録する。ID は vte.cx が自動採番する。
+エントリを新規登録する。キーを指定しないエントリは、`uri` 配下に vte.cx が自動採番する。すでに同じキーのエントリがある場合はエラーになる。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
-| `feed` | `any` | 登録する feed データ |
-| `uri` | `string?` | 親フォルダの URI（省略可） |
+| `feed` | `Entry[]` | 登録するエントリの配列 |
+| `uri` | `string?` | 自動採番するときの親 URI（省略可） |
 | `targetService` | `string?` | 連携サービス名（省略可） |
 
 ---
@@ -98,37 +100,36 @@ post(feed: any, uri?: string, targetService?: string): Promise<any>
 
 ```typescript
 put(
-  feed: any,
+  feed: Entry[],
   isbulk?: boolean,
   parallel?: boolean,
   async?: boolean,
-  targetService?: string
-): Promise<any>
+  targetService?: string,
+): Promise<Entry[]|MessageResponse>
 ```
 
-エントリを登録・更新する。複数エントリを 1 回の呼び出しにまとめること。
+エントリを登録・更新する（キーがなければ登録、あれば更新）。複数エントリを 1 回の呼び出しにまとめること。1 回の呼び出しは 1 トランザクションで、全部登録されるか、1 件も登録されないかのどちらか。
 
 ```typescript
-await vtecxnext.put({
-  feed: {
-    entry: [
-      {
-        link: [{ ___rel: 'self', ___href: '/crm/customer/001' }],
-        customer: { name: '株式会社テスト' },
-        contributor: [{ uri: 'urn:vte.cx:acl:/_group/$admin,CURD' }],
-      },
-    ],
+await vtecxnext.put([
+  {
+    link: [{ ___rel: 'self', ___href: '/crm/customer/001' }],
+    customer: { name: '株式会社テスト' },
+    contributor: [{ uri: 'urn:vte.cx:acl:/_group/$admin,CURD' }],
   },
-})
+])
 ```
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
-| `feed` | `any` | 登録・更新する feed データ |
-| `isbulk` | `boolean?` | 大量データフラグ（省略可） |
-| `parallel` | `boolean?` | 並列処理フラグ（省略可） |
-| `async` | `boolean?` | 非同期処理フラグ（省略可） |
+| `feed` | `Entry[]` | 登録・更新するエントリの配列 |
+| `isbulk` | `boolean?` | 1 トランザクションの上限（1000 件）を超える件数を送る場合に `true`（省略可） |
+| `parallel` | `boolean?` | `isbulk` のとき、分割した単位を並列に実行する（省略時は直列）|
+| `async` | `boolean?` | `isbulk` のとき、完了を待たずに戻る |
 | `targetService` | `string?` | 連携サービス名（省略可） |
+
+- `isbulk` を `true` にすると、1000 件ずつに分けて実行する。**分けた単位ごとの確定になり、全体の一貫性は保証されない。**
+- エントリの `id` に `?_delete` を付けると、そのエントリを同じトランザクションで削除する（`deleteEntries` と同じ）。
 
 #### 数値項目の加算（`?_increment`）
 
@@ -169,10 +170,19 @@ deleteEntry(uri: string, revision?: number, targetService?: string): Promise<boo
 ### `deleteEntries(feed, isbulk?, parallel?, async?, targetService?)`
 
 ```typescript
-deleteEntries(feed: any, isbulk?: boolean, parallel?: boolean, async?: boolean, targetService?: string): Promise<boolean>
+deleteEntries(
+  feed: Entry[],
+  isbulk?: boolean,
+  parallel?: boolean,
+  async?: boolean,
+  targetService?: string,
+): Promise<boolean>
 ```
 
-複数エントリを一括削除する。
+複数エントリを一括削除する。各エントリの `link`（`rel="self"`）に削除するキーを指定する。
+
+- 内部では各エントリの `id` に `?_delete` を付けて `put` する。**1 回の呼び出しは 1 トランザクション**（`isbulk` を除く）。
+- エントリの `id`（`{キー},{リビジョン}`）を指定すると、リビジョンを照合する（不一致なら 409）。省略すると照合しない。
 
 ---
 
@@ -182,7 +192,7 @@ deleteEntries(feed: any, isbulk?: boolean, parallel?: boolean, async?: boolean, 
 deleteFolder(uri: string, async?: boolean, targetService?: string): Promise<boolean>
 ```
 
-フォルダとその配下のエントリをすべて削除する。
+フォルダとその配下のエントリをすべて削除する。**1 つのトランザクションではない**ため、途中で失敗すると一部だけ削除された状態になる。`async` を `true` にすると完了を待たずに戻る。
 
 ---
 
@@ -192,7 +202,7 @@ deleteFolder(uri: string, async?: boolean, targetService?: string): Promise<bool
 clearFolder(uri: string, async?: boolean, targetService?: string): Promise<boolean>
 ```
 
-フォルダ自体は残し、配下のエントリをすべて削除する。
+フォルダ自体は残し、配下のエントリをすべて削除する。`deleteFolder` と同じく、1 つのトランザクションではない。
 
 ---
 
@@ -200,13 +210,18 @@ clearFolder(uri: string, async?: boolean, targetService?: string): Promise<boole
 
 vte.cx のページネーションは 2 ステップ方式。`getPageWithPagination` がこれを自動処理する。
 
+- カーソルはセッションごとに保存される。未ログインのユーザーは共有の領域を使う。**アクセストークンで認証した場合はセッションが必要**（`new VtecxNext(accessToken)` の後に `init()` を呼ぶ。呼ばないと 403）。
+
 ### `getPageWithPagination(uri, num, targetService?)`
 
 ```typescript
-getPageWithPagination(uri: string, num: number, targetService?: string): Promise<any>
+getPageWithPagination(uri: string, num: number, targetService?: string): Promise<Entry[]|undefined>
 ```
 
-`num=1` のとき自動的に `pagination()` を呼び出してカーソルを作成し、指定ページのデータを返す。データなしの場合は `undefined`。
+`num=1` のとき自動的に `pagination()` を呼び出してカーソルを作成し、指定ページのデータを返す。データなし・存在しないページの場合は `undefined`。
+
+- `num=1` のときに作るのは 1〜7 ページ分のカーソル。続きがある場合は、次の 7 ページ分ずつのカーソル作成を**待たずに**裏で続ける（メモリソートの場合を除く）。
+- そのため、`num=1` を呼んだ直後に大きいページ番号を指定すると、まだカーソルがなく `undefined` になることがある。
 
 ```typescript
 const n = parseInt(vtecxnext.getParameter('n') ?? '1', 10)
@@ -221,7 +236,7 @@ const entries = await vtecxnext.getPageWithPagination('/crm/customer?l=25', n)
 pagination(uri: string, pagerange: string, targetService?: string): Promise<PaginationInfo>
 ```
 
-カーソルリスト（pageindex）を作成する。`pagerange` は `"1,50"` の形式。
+カーソルリスト（pageindex）を作成する。`pagerange` は `"{開始ページ},{終了ページ}"` の形式。
 
 ```typescript
 const info = await vtecxnext.pagination('/crm/customer?l=25', '1,50')
@@ -234,20 +249,20 @@ const info = await vtecxnext.pagination('/crm/customer?l=25', '1,50')
 ### `getPage(uri, num, targetService?)`
 
 ```typescript
-getPage(uri: string, num: number, targetService?: string): Promise<any>
+getPage(uri: string, num: number, targetService?: string): Promise<Entry[]|undefined>
 ```
 
-作成済みカーソルを使って指定ページのデータを取得する。`pagination()` 実行後に使用。
+作成済みカーソルを使って指定ページのデータを取得する。`pagination()` 実行後に使用。カーソルがないページを指定すると 400（`There is no designated page.`）。
 
 ---
 
 ## 型定義
 
 ```typescript
-type VtecxResponse = {
+type VtecxResponse<T = unknown> = {
   status: number
-  header: any
-  data: any
+  header: Record<string, string>
+  data: T
 }
 
 type PaginationInfo = {

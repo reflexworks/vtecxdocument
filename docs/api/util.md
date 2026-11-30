@@ -12,8 +12,8 @@
 checkXRequestedWith(): Response | undefined
 ```
 
-`X-Requested-With` ヘッダが正しく設定されているか検証する（CSRF 対策）。
-不正な場合は 401 Response を返す。正常の場合は `undefined`。
+リクエストに、`X-` で始まるヘッダ（`X-Forwarded-` で始まるものを除く）か `Authorization` ヘッダがあるかを検証する（CSRF 対策）。ブラウザーから呼ぶ場合は `X-Requested-With: XMLHttpRequest` を付ける。
+ない場合は 401 の `Response` を返す。ある場合は `undefined`。`NextRequest` を渡していない場合は 421 の `VtecxNextError` をスローする。
 
 API ルートの先頭で必ず呼び出す。
 
@@ -30,7 +30,7 @@ if (result) return result
 getParameter(name: string): string | undefined
 ```
 
-リクエストのクエリパラメータを取得する。存在しない場合は `undefined`。
+リクエストのクエリパラメータを取得する。存在しない場合は `undefined`。`NextRequest` を渡していない場合は 421 の `VtecxNextError` をスローする。
 
 ```typescript
 const rxid = vtecxnext.getParameter('_RXID') ?? ''
@@ -53,7 +53,7 @@ const isDebug = vtecxnext.hasParameter('debug')
 
 ---
 
-### `buffer(req)`
+### `buffer(readable?)`
 
 ```typescript
 buffer(readable?: Readable): Promise<Uint8Array>
@@ -65,7 +65,7 @@ buffer(readable?: Readable): Promise<Uint8Array>
 
 ## レスポンス生成
 
-### `response(status, body?)`
+### `response(status?, data?)`
 
 ```typescript
 response(status?: number, data?: any): Response
@@ -114,13 +114,13 @@ return vtecxnext.sendMessage(400, 'Invalid parameter.')
 
 ## 設定・ログ
 
-### `property(key)`
+### `property(name)`
 
 ```typescript
-property(key: string): Promise<string | null>
+property(name: string): Promise<string | null>
 ```
 
-`/_settings/properties` に設定されたプロパティ値を取得する。
+`/_settings/properties` に設定されたプロパティ値を取得する。設定がない場合は `null`。
 
 ```typescript
 const siteKey = await vtecxnext.property('_recaptcha.sitekey')
@@ -134,7 +134,10 @@ const siteKey = await vtecxnext.property('_recaptcha.sitekey')
 log(message: string, title?: string, subtitle?: string): Promise<boolean>
 ```
 
-vte.cx にログエントリを登録する。`title` のデフォルトは `'JavaScript'`。
+vte.cx の `/_log` 配下にログエントリを登録する。`title`（処理の名前）のデフォルトは `'JavaScript'`、`subtitle`（レベル）のデフォルトは `'INFO'`。
+
+- ログの `subtitle` がプロパティ `_logalert.level.pattern` の正規表現に一致すると、`_logalert.mail.address` にアラートメールを送る（本文は `/_settings/logalert`）。
+- `/_log` のログは既定で 1 日を過ぎると、BigQuery の接続設定がある場合は BigQuery の `_log` テーブルへ移され、ない場合は削除される。
 
 ```typescript
 await vtecxnext.log('処理完了', 'MyApp', 'INFO')
@@ -151,7 +154,7 @@ await vtecxnext.log('エラーが発生しました', 'MyApp', 'ERROR')
 verifyRecaptcha(token: string, action: string): Promise<RecaptchaVerifyResult>
 ```
 
-reCAPTCHA トークンを検証する。
+reCAPTCHA トークンを検証する。アプリ独自のフォームで reCAPTCHA を確認する場合に使う。使う reCAPTCHA の種類は `/_settings/properties` の設定（`_recaptcha.sitekey` など）で決まる。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
@@ -174,6 +177,63 @@ if (!result.valid) {
   return vtecxnext.response(400, { feed: { title: 'reCAPTCHA verification failed.', subtitle: result.reason } })
 }
 ```
+
+---
+
+## サービスの状況（サービス管理者のみ）
+
+### `accesscount()`
+
+```typescript
+accesscount(): Promise<number>
+```
+
+サービスの当日のアクセス数を返す。
+
+### `storageusage()`
+
+```typescript
+storageusage(): Promise<number>
+```
+
+サービスのコンテンツの使用量（バイト）を返す。
+
+### `batchjobexectime()`
+
+```typescript
+batchjobexectime(): Promise<number>
+```
+
+サービスの当日のバッチジョブの累計実行時間（ミリ秒）を返す。
+
+---
+
+## インデックスの作り直し（サービス管理者のみ）
+
+### `updateIndex(indexInfos)`
+
+```typescript
+updateIndex(indexInfos: IndexInfo[]): Promise<void>
+```
+
+登録済みのエントリのインデックスを作り直す。template にインデックスを追加・変更した後に実行する（追加前に登録したエントリは、作り直すまで検索結果から漏れる）。非同期で処理され、完了を知る手段はない。
+
+```typescript
+type IndexInfo = {
+  uri?: string       // 作り直す対象の親キー。配下のエントリをすべてたどる
+  fields?: string[]  // 対象の項目名。省略するとすべてのインデックス項目
+}
+
+await vtecxnext.updateIndex([{ uri: '/crm/customer', fields: ['customer.status'] }])
+```
+
+### `deleteIndex(indexInfos)`
+
+```typescript
+deleteIndex(indexInfos: IndexInfo[]): Promise<void>
+```
+
+指定したインデックスを削除する。指定の形式は `updateIndex` と同じ。
 
 ---
 
@@ -203,13 +263,13 @@ try {
 
 ## 文字列ユーティリティ
 
-### `isBlank(str)`
+### `isBlank(val)`
 
 ```typescript
 isBlank(val: any): boolean
 ```
 
-値が `null` / `undefined` / 空文字 / 空配列のいずれかかどうかを返す。
+値が `null` / `undefined` / 空文字 / 空配列のいずれかかどうかを返す（空白だけの文字列は `false`）。
 
 ```typescript
 if (vtecxnext.isBlank(name)) {
@@ -219,10 +279,10 @@ if (vtecxnext.isBlank(name)) {
 
 ---
 
-### `null2blank(str)`
+### `null2blank(val)`
 
 ```typescript
-null2blank(str: string | null | undefined): string
+null2blank(val: string | undefined | null): string
 ```
 
 `null` または `undefined` を空文字列に変換する。

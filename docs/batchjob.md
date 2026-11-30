@@ -131,12 +131,27 @@ _batchjob.{ジョブ名}={分} {時} {日} {月} {曜日} {モジュール名}
 | 曜日 | cron の曜日フィールド |
 | モジュール名 | `/_html/batchjob` 配下に登録した JavaScript の拡張子を除く名前 |
 
+各項目の区切りは半角スペース 1 つ。指定できる組み合わせは次の 5 つだけで（`*` は「指定なし」）、これ以外はエラーになりそのジョブは実行されない。**分に `*` は指定できないため、毎分の実行はできない。**
+
+| 書式 | 意味 |
+| --- | --- |
+| `{分} * * * *` | 毎時、指定した分 |
+| `{分} {時} * * *` | 毎日、指定した時分 |
+| `{分} {時} {日} * *` | 毎月、指定した日の時分 |
+| `{分} {時} {日} {月} *` | 毎年、指定した月日の時分 |
+| `{分} {時} * * {曜日}` | 毎週、指定した曜日の時分 |
+
+- 各項目には、数値（`5`）、範囲（`1-5`）、カンマ区切りの列挙（`0,30`）、間隔（`*/n` または `{開始}-{終了}/n`）を指定できる。範囲は、分 0〜59、時 0〜23、日 1〜31、月 1〜12。
+- 曜日は `sun`〜`sat`、または `0`〜`7`（`0` と `7` は日曜）。`mon-fri` のような範囲も使える。
+- **間隔指定の最初の値は範囲の先頭にならない。** 例えば分の `*/15` は 14・29・44・59 分、`*/5` は 4・9・14…59 分になる。決まった分に実行したい場合は `0,15,30,45` のように列挙する。
+- 時刻はバッチジョブ実行サーバーのタイムゾーンで判定する。
+
 ### 設定例
 
-5 分ごとに `queue-worker` を実行:
+毎時 0・15・30・45 分に `queue-worker` を実行:
 
 ```properties
-_batchjob.queue_worker=*/5 * * * * queue-worker
+_batchjob.queue_worker=0,15,30,45 * * * * queue-worker
 ```
 
 毎日 2:30 に `daily-report` を実行:
@@ -153,7 +168,25 @@ _batchjob.weekly_summary=0 9 * * 1 weekly-summary
 
 ジョブ名とモジュール名は別の値です。右端のモジュール名が、登録した JavaScript と一致していることを確認してください。
 
-タイムゾーン、曜日の数値表現、再試行、最大実行時間など、サービスや実行環境に依存する挙動は推測せず、対象環境で確認してください。
+登録されていないモジュール名を指定すると、そのジョブは失敗（`BatchJob does not exist.`）になります。
+
+## 実行状況の確認
+
+ジョブを実行するたびに、`/_batchjob/{ジョブ名}/{実行時刻(yyyyMMddHHmm)}` にエントリが作られます。同じ時刻のジョブが重複して実行されることはありません。
+
+| 項目 | 内容 |
+| --- | --- |
+| `title` | 実行ステータス（`waiting`：実行待ち、`running`：実行中、`succeeded`：成功、`failed`：失敗） |
+| `summary` | 実行時刻（`yyyyMMddHHmm`） |
+| `rights` | ジョブ名 |
+| `content` | 実行サーバーから失敗が通知されたときのメッセージ |
+
+- 新しい順に一覧するには、エイリアス `/_batchjob_alias` 配下を検索します。
+- 実行状況のエントリは 31 日を過ぎると、BigQuery の接続設定がある場合は BigQuery の `_batchjob` テーブルへ移され、ない場合は削除されます。
+
+## 実行時間の制限
+
+staging サービスでは、1 日のバッチジョブの累計実行時間に上限（既定 180 分）があります。上限を超えると、その日のジョブは実行されず失敗（`failed`）として記録されます（`The batch job execution time is exceeded.`）。production サービスには上限はありません。当日の累計実行時間（ミリ秒）は `vtecxnext.batchjobexectime()` で確認できます（サービス管理者のみ）。
 
 ## `VtecxNext` の利用
 
@@ -167,8 +200,8 @@ exports.run = async function (vtecxnext: VtecxNext) {
     '/example/job?f&example.status-eq-queued&l=10'
   )
 
-  for (const entry of entries) {
-    // Entry を処理する
+  for (const entry of entries ?? []) {
+    // Entry を処理する（データがない場合、getFeed は null を返す）
   }
 }
 ```
@@ -204,7 +237,7 @@ TypeScript AST で判定しています。
 - 一度に取得する Entry 数には `l` などで上限を設ける。
 - 複数 Entry は、可能であれば一回の `put()` にまとめる。
 - 親子 Entry を同時に作成する場合は、親を先に登録する。
-- 既存 Entry の更新では、`id` の revision と既存の `contributor` を保持する。
+- 既存 Entry の更新では、`id` の revision を付ける。`contributor` は送らない（送らなければ現在の ACL が残る。作成者以外が送るとエラーになる）。
 - revision の競合を無視して上書きしない。
 - 独自データはテンプレートで定義したフィールドへ保存し、標準 Atom フィールドを代用しない。
 - 自動生成された型定義を手作業で編集しない。
@@ -326,7 +359,7 @@ exports.run = async function (vtecxnext: VtecxNext) {
   let completed = 0
   let failed = 0
 
-  for (const entry of entries) {
+  for (const entry of entries ?? []) {
     try {
       // 1. revision を保持したまま processing へ更新する
       // 2. 必要な処理を実行する
@@ -339,7 +372,7 @@ exports.run = async function (vtecxnext: VtecxNext) {
   }
 
   await vtecxnext.log(
-    `example batch completed. requested=${entries.length} completed=${completed} failed=${failed}`,
+    `example batch completed. requested=${entries?.length ?? 0} completed=${completed} failed=${failed}`,
     'example-batch',
     failed === 0 ? 'INFO' : 'WARN'
   )
@@ -405,7 +438,10 @@ pnpm exec rspack --env entry=/batchjob/{モジュール名}.ts
 - `exports.run` が公開されているか確認する。
 - `_batchjob.*` が `/_settings/properties` Entry の `rights` に設定されているか確認する。
 - 設定右端のモジュール名と登録ファイル名を照合する。
-- cron 式と対象環境のタイムゾーンを確認する。
+- cron 式が、指定できる 5 つの組み合わせのどれかになっているか確認する（分に `*` は指定できない）。
+- 時刻の判定は実行サーバーのタイムゾーンで行われる。
+- `/_batchjob/{ジョブ名}` 配下の実行状況のエントリで、ステータスと失敗メッセージを確認する。
+- staging サービスでは、当日の累計実行時間が上限を超えていないか確認する。
 
 ### ジョブは起動するがデータを取得できない
 
@@ -430,12 +466,13 @@ pnpm exec rspack --env entry=/batchjob/{モジュール名}.ts
 
 次の項目は、実装前または運用開始前に対象サービスの仕様・設定で確認してください。
 
-- cron の基準タイムゾーン
-- 同一ジョブの同時実行制御
+- 実行サーバーのタイムゾーン
+- 前回の実行が終わる前に次の起動時刻が来た場合の扱い（同じ起動時刻の重複実行はないが、異なる時刻の実行が重なることは考慮する）
 - 失敗時の自動再試行回数と間隔
-- 最大実行時間、メモリ、ペイロードの制限
+- 1 回あたりの最大実行時間、メモリ、ペイロードの制限（staging の 1 日の累計実行時間の上限は「実行時間の制限」を参照）
 - 利用可能な Node.js バージョンと組み込み API
 - 外部ネットワークへの接続制限
-- ログの保存先、保持期間、閲覧権限
+
+ログ（`vtecxnext.log()`）は `/_log` 配下に保存され、既定で 1 日を過ぎると、BigQuery の接続設定がある場合は BigQuery の `_log` テーブルへ移され、ない場合は削除されます。
 
 不明な挙動をコード側で都合よく仮定せず、安全側の制限と冪等性を実装してください。

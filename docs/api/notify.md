@@ -10,23 +10,23 @@
 
 ```typescript
 sendMail(
-  entry: any,
+  entry: Entry,
   to: string[],
   cc?: string[],
   bcc?: string[],
-  attachments?: string[]
+  attachments?: string[],
 ): Promise<boolean>
 ```
 
-メールを送信する。件名・本文は `entry`（title = 件名、content = 本文など）で指定する。
+メールを送信する。件名・本文は `entry` で指定する（`title` = 件名、`summary` = テキストの本文、`content` = HTML の本文）。送信元や SMTP サーバーは `/_settings/properties` のメール設定（`_mail.*`）を使う。設定がない場合や、メールアドレスの形式が正しくない場合はエラー。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
-| `entry` | `any` | メールの件名・本文を含むエントリ |
+| `entry` | `Entry` | メールの件名・本文を含むエントリ |
 | `to` | `string[]` | 送信先メールアドレスの配列 |
 | `cc` | `string[]?` | CC |
 | `bcc` | `string[]?` | BCC |
-| `attachments` | `string[]?` | 添付ファイルの URI 配列 |
+| `attachments` | `string[]?` | 添付する vte.cx のコンテンツのキーの配列 |
 
 ```typescript
 await vtecxnext.sendMail(
@@ -34,6 +34,8 @@ await vtecxnext.sendMail(
   ['user@example.com']
 )
 ```
+
+- HTML の本文に `<img src="cid:{コンテンツのキー}">` と書くと、そのコンテンツ（Content-Type が設定されているもの）を画像としてメールに埋め込む。
 
 ---
 
@@ -48,23 +50,27 @@ pushNotification(
   title?: string,
   subtitle?: string,
   imageUrl?: string,
-  data?: any
+  data?: {[key: string]: string},
 ): Promise<boolean>
 ```
 
-モバイルデバイスへのプッシュ通知を送信する。
+モバイルデバイスへのプッシュ通知を送信する。FCM（Firebase Cloud Messaging）と Expo に対応する。ログインしている必要がある。
+
+- 送信先ユーザーの端末の登録トークンは、`/_user/{uid}/push_notification` エントリの `contributor` の `uri` に `urn:vte.cx:fcm:{登録トークン}` または `urn:vte.cx:expo:{登録トークン}` の形で登録しておく（複数の端末を登録できる）。
+- FCM を使う場合は、Firebase のサービスアカウントの秘密鍵を `/_settings/firebase.json` に登録する。
+- 同じエントリでバッジ数を管理し、通知のたびに加算する（バッジ数が通知に反映されるのは Expo のみ）。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
 | `message` | `string` | 通知本文 |
-| `to` | `string[]` | 送信先（デバイストークン／グループなど）の配列 |
+| `to` | `string[]` | 送信先の配列。UID、アカウント、またはグループのキー（`/_group/{グループ名}` でメンバー全員）。**端末の登録トークンではない** |
 | `title` | `string?` | 通知タイトル |
-| `subtitle` | `string?` | サブタイトル |
-| `imageUrl` | `string?` | 画像 URL |
-| `data` | `any?` | 追加データ |
+| `subtitle` | `string?` | サブタイトル（Expo のみ） |
+| `imageUrl` | `string?` | 通知に表示する画像の URL（FCM のみ） |
+| `data` | `{[key: string]: string}?` | アプリに渡すデータ（キーと値。Expo のみ） |
 
 ```typescript
-await vtecxnext.pushNotification('メッセージが届きました', [deviceToken], '新しいメッセージ')
+await vtecxnext.pushNotification('メッセージが届きました', [targetUid], '新しいメッセージ')
 ```
 
 ---

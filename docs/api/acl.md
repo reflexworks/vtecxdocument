@@ -2,7 +2,7 @@
 
 エントリのアクセス権限（ACL）とエイリアス（複数パス参照）を操作するメソッド群。
 
-> これらのメソッドは引数に **feed** を取る。対象エントリと追加・削除する ACL／エイリアスを `link` に含めた feed を渡す。
+> これらのメソッドは引数に**エントリの配列**を取る。各エントリの `link`（`rel="self"`）に対象エントリのキーを指定し、追加・削除する ACL は `contributor` に、エイリアスは `link`（`rel="alternate"`）に指定する。
 > 通常は `put()` でエントリ登録・更新時に `contributor`（ACL）や `link` の `rel="alternate"`（エイリアス）を設定すれば足りる。以下は既存エントリの ACL／エイリアスを部分的に増減したい場合に使う。
 
 ---
@@ -12,14 +12,14 @@
 ### `addacl(feed)`
 
 ```typescript
-addacl(feed: any): Promise<any>
+addacl(feed: Entry[]): Promise<MessageResponse>
 ```
 
 feed で指定したエントリに ACL を追加する。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
-| `feed` | `any` | 対象エントリと追加する ACL（`contributor`）を含む feed |
+| `feed` | `Entry[]` | 対象エントリのキーと、追加する ACL（`contributor`）を指定したエントリの配列 |
 
 #### ACL 文字列の形式
 
@@ -28,14 +28,23 @@ urn:vte.cx:acl:/_group/$admin,CURD    ← 管理者グループにCURD権限
 urn:vte.cx:acl:+,CURDE                ← ログインユーザー全員にCURDE権限
 urn:vte.cx:acl:{uid},CURD             ← 特定ユーザーにCURD権限
 urn:vte.cx:acl:/_group/viewer,R       ← viewerグループに読み取り権限のみ
+urn:vte.cx:acl:*,R                    ← 未ログインを含む全員に読み取り権限
 ```
+
+権限の文字は `C`（作成）・`R`（読取）・`U`（更新）・`D`（削除）に加えて、次を組み合わせられる。
+
+| 文字 | 意味 |
+| --- | --- |
+| `E` | サーバー側（vtecxnext 経由）のリクエストでのみ有効。ブラウザーから vte.cx への直接のリクエストには効かない |
+| `O` | そのエントリ自身にだけ有効（配下のエントリには効かない） |
+| `L` | 配下のエントリにだけ有効（そのエントリ自身には効かない） |
 
 ---
 
 ### `removeacl(feed)`
 
 ```typescript
-removeacl(feed: any): Promise<any>
+removeacl(feed: Entry[]): Promise<MessageResponse>
 ```
 
 feed で指定したエントリから ACL を削除する。
@@ -52,7 +61,7 @@ feed で指定したエントリから ACL を削除する。
 ### `addalias(feed)`
 
 ```typescript
-addalias(feed: any): Promise<any>
+addalias(feed: Entry[]): Promise<MessageResponse>
 ```
 
 feed で指定したエントリにエイリアスパスを追加する。
@@ -62,7 +71,7 @@ feed で指定したエントリにエイリアスパスを追加する。
 ### `removealias(feed)`
 
 ```typescript
-removealias(feed: any): Promise<any>
+removealias(feed: Entry[]): Promise<MessageResponse>
 ```
 
 feed で指定したエントリからエイリアスパスを削除する。

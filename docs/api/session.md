@@ -3,30 +3,34 @@
 サーバーサイドのセッション領域にデータを保存・取得・削除するメソッド群。
 セッションデータはリクエストをまたいで保持される（ユーザーセッションに紐付く）。
 
+- **セッションがない状態で呼ぶとエラー（400）になる。** ログイン後に使う。
+- セッションが終わる（ログアウト・タイムアウト）と消える。セッションの有効時間はプロパティ `_session.minute`（既定 30 分）。
+- 同じ名前で保存すると上書きする。
+
 データ型に応じて 4 種類のサブタイプがある: `Feed`（エントリ一覧）、`Entry`（1 件）、`String`（文字列）、`Long`（整数）。
 
 ---
 
 ## Feed（エントリ一覧）
 
-### `setSessionFeed(key, feed)`
+### `setSessionFeed(name, feed)`
 
 ```typescript
-setSessionFeed(key: string, feed: any): Promise<boolean>
+setSessionFeed(name: string, feed: Entry[]): Promise<boolean>
 ```
 
 feed データをセッションに保存する。
 
 ```typescript
-await vtecxnext.setSessionFeed('cart', { feed: { entry: [...] } })
+await vtecxnext.setSessionFeed('cart', [...entries])
 ```
 
 ---
 
-### `getSessionFeed(key)`
+### `getSessionFeed(name)`
 
 ```typescript
-getSessionFeed(key: string): Promise<any>
+getSessionFeed(name: string): Promise<Entry[]|undefined>
 ```
 
 セッションから feed データを取得する。
@@ -37,10 +41,10 @@ const cart = await vtecxnext.getSessionFeed('cart')
 
 ---
 
-### `deleteSessionFeed(key)`
+### `deleteSessionFeed(name)`
 
 ```typescript
-deleteSessionFeed(key: string): Promise<boolean>
+deleteSessionFeed(name: string): Promise<boolean>
 ```
 
 セッションから feed データを削除する。
@@ -49,30 +53,30 @@ deleteSessionFeed(key: string): Promise<boolean>
 
 ## Entry（1 件）
 
-### `setSessionEntry(key, entry)`
+### `setSessionEntry(name, entry)`
 
 ```typescript
-setSessionEntry(key: string, entry: any): Promise<boolean>
+setSessionEntry(name: string, entry: Entry): Promise<boolean>
 ```
 
 エントリ 1 件をセッションに保存する。
 
 ---
 
-### `getSessionEntry(key)`
+### `getSessionEntry(name)`
 
 ```typescript
-getSessionEntry(key: string): Promise<any>
+getSessionEntry(name: string): Promise<Entry|undefined>
 ```
 
 セッションからエントリ 1 件を取得する。
 
 ---
 
-### `deleteSessionEntry(key)`
+### `deleteSessionEntry(name)`
 
 ```typescript
-deleteSessionEntry(key: string): Promise<boolean>
+deleteSessionEntry(name: string): Promise<boolean>
 ```
 
 セッションからエントリを削除する。
@@ -81,10 +85,10 @@ deleteSessionEntry(key: string): Promise<boolean>
 
 ## String（文字列）
 
-### `setSessionString(key, value)`
+### `setSessionString(name, str)`
 
 ```typescript
-setSessionString(key: string, value: string): Promise<boolean>
+setSessionString(name: string, str: string): Promise<boolean>
 ```
 
 文字列をセッションに保存する。
@@ -95,10 +99,10 @@ await vtecxnext.setSessionString('selectedTab', 'overview')
 
 ---
 
-### `getSessionString(key)`
+### `getSessionString(name)`
 
 ```typescript
-getSessionString(key: string): Promise<string | null>
+getSessionString(name: string): Promise<string | null>
 ```
 
 セッションから文字列を取得する。
@@ -109,10 +113,10 @@ const tab = await vtecxnext.getSessionString('selectedTab')
 
 ---
 
-### `deleteSessionString(key)`
+### `deleteSessionString(name)`
 
 ```typescript
-deleteSessionString(key: string): Promise<boolean>
+deleteSessionString(name: string): Promise<boolean>
 ```
 
 セッションから文字列を削除する。
@@ -121,10 +125,10 @@ deleteSessionString(key: string): Promise<boolean>
 
 ## Long（整数）
 
-### `setSessionLong(key, value)`
+### `setSessionLong(name, num)`
 
 ```typescript
-setSessionLong(key: string, value: number): Promise<boolean>
+setSessionLong(name: string, num: number): Promise<boolean>
 ```
 
 整数値をセッションに保存する。
@@ -135,20 +139,20 @@ await vtecxnext.setSessionLong('stepIndex', 2)
 
 ---
 
-### `getSessionLong(key)`
+### `getSessionLong(name)`
 
 ```typescript
-getSessionLong(key: string): Promise<number | null>
+getSessionLong(name: string): Promise<number | null>
 ```
 
 セッションから整数値を取得する。
 
 ---
 
-### `deleteSessionLong(key)`
+### `deleteSessionLong(name)`
 
 ```typescript
-deleteSessionLong(key: string): Promise<boolean>
+deleteSessionLong(name: string): Promise<boolean>
 ```
 
 セッションから整数値を削除する。
@@ -157,13 +161,13 @@ deleteSessionLong(key: string): Promise<boolean>
 
 ## カウンタ
 
-### `incrementSession(key, num)`
+### `incrementSession(name, num)`
 
 ```typescript
-incrementSession(key: string, num: number): Promise<number | null>
+incrementSession(name: string, num: number): Promise<number | null>
 ```
 
-セッション上の整数カウンタに `num` を加算する。加算後の値を返す。
+セッション上の整数に `num` を加算し、加算後の値を返す。値がない場合は 0 から加算する。
 
 ```typescript
 const count = await vtecxnext.incrementSession('viewCount', 1)
