@@ -12,15 +12,30 @@ PDF 生成・電子署名の付与・検証を行うメソッド群。
 toPdf(htmlTemplate: string, filename?: string): Promise<boolean>
 ```
 
-HTML テンプレート文字列を PDF に変換し、レスポンスへ出力する。成功したかどうかを `boolean` で返す。
+vte.cx の PDF スタイルシート（HTML 形式のテンプレート）から PDF を生成し、`response()` で返すレスポンスに書き出す。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
-| `htmlTemplate` | `string` | PDF 化する HTML テンプレート |
+| `htmlTemplate` | `string` | PDF スタイルシート（vte.cx の PDF 用の HTML 形式） |
 | `filename` | `string?` | ダウンロード時のファイル名（省略可） |
 
 ```typescript
-await vtecxnext.toPdf('<html><body><h1>請求書</h1></body></html>', 'invoice.pdf')
+await vtecxnext.toPdf(template, 'invoice.pdf')
+return vtecxnext.response()
+```
+
+---
+
+### `putPdf(uri, htmlTemplate)`
+
+```typescript
+putPdf(uri: string, htmlTemplate: string): Promise<Entry[]>
+```
+
+PDF を生成し、指定したキーにコンテンツとして登録する（レスポンスには書き出さない）。
+
+```typescript
+await vtecxnext.putPdf('/files/invoice/A100.pdf', template)
 ```
 
 ---
@@ -30,7 +45,7 @@ await vtecxnext.toPdf('<html><body><h1>請求書</h1></body></html>', 'invoice.p
 ### `putSignature(uri, revision?)`
 
 ```typescript
-putSignature(uri: string, revision?: number): Promise<any>
+putSignature(uri: string, revision?: number): Promise<Entry>
 ```
 
 指定した URI のエントリに電子署名を付与する。
@@ -45,7 +60,7 @@ putSignature(uri: string, revision?: number): Promise<any>
 ### `putSignatures(feed)`
 
 ```typescript
-putSignatures(feed: any): Promise<any>
+putSignatures(feed: Entry[]): Promise<Entry[]>
 ```
 
 feed で指定した複数エントリに電子署名を一括で付与する。
@@ -68,8 +83,13 @@ deleteSignature(uri: string, revision?: number): Promise<boolean>
 checkSignature(uri: string): Promise<boolean>
 ```
 
-指定した URI のエントリの署名が有効かどうかを検証し、`boolean` で返す。
+指定した URI のエントリの署名を検証する。署名が正しければ `true` を返す。**署名が不正な場合は `false` ではなく、412（`The signature is invalid.`）の `VtecxNextError` をスローする。** エントリを参照する権限がない場合は 403。
 
 ```typescript
-const isValid = await vtecxnext.checkSignature('/files/contract/001')
+let isValid = false
+try {
+  isValid = await vtecxnext.checkSignature('/files/contract/001')
+} catch (e) {
+  if (!(isVtecxNextError(e) && e.status === 412)) throw e
+}
 ```

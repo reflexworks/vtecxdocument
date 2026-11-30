@@ -51,10 +51,10 @@ SDK メソッドごとに戻り値の型が異なる。`feed.entry` は SDK 内�
 
 | メソッド   | 正常時の型         | 204（データなし）    |
 | ---------- | ------------------ | -------------------- |
-| `getFeed`  | `VtecxApp.Entry[]` | `null` / `undefined` |
-| `getEntry` | `VtecxApp.Entry`   | `null` / `undefined` |
+| `getFeed`  | `VtecxApp.Entry[]` | `null` |
+| `getEntry` | `VtecxApp.Entry`   | `null` |
 
-エラー時は `{ feed: { title: string } }` 型が返る。
+エラー時は値が返らず、`VtecxNextError`（`status` と `message` を持つ）がスローされる。
 
 ```typescript
 const entries = await vtecxnext.getFeed("/crm/customer")
@@ -144,10 +144,10 @@ vte.cx のページングは **カーソルリスト（pageindex）** を事前�
 
 #### pagerange
 
-`pagination(uri, pagerange)` の `pagerange` は `"開始ページ,終了ページ"` 形式。**endPage は 50 推奨**。
+`pagination(uri, pagerange)` の `pagerange` は `"開始ページ,終了ページ"` 形式。`getPageWithPagination` は 7 ページずつカーソルを作る（続きは裏で作り足す）。自分で `pagination()` を呼ぶ場合は、必要な範囲だけ作る。
 
 ```
-"1,50"   ← ページ1〜50 のカーソルを一括作成（推奨）
+"1,50"   ← ページ1〜50 のカーソルを一括作成
 "51,100" ← ページ51〜100 を追加作成（続きがある場合）
 ```
 
@@ -227,6 +227,7 @@ vte.cx のアクセス制御は **フレームワークが担う**。ACL で表�
 | システム管理者   | `/_group/$admin` | サービス作成者。必ず `CURD` を付与する    |
 | ログインユーザー | `+`              | 認証済みユーザー全員。通常 `CURDE` を付与 |
 | 全員（匿名含む） | `*`              | 公開データ（`R` のみ推奨）                |
+| 特定ユーザー     | `{UID}`          | そのユーザーだけ                          |
 | カスタムグループ | `/_group/{name}` | 独自ロール（例: `/_group/sales`）         |
 
 | 権限 | 意味                                 |
@@ -235,7 +236,9 @@ vte.cx のアクセス制御は **フレームワークが担う**。ACL で表�
 | `R`  | 読取（GET）                          |
 | `U`  | 更新（PUT）                          |
 | `D`  | 削除（DELETE）                       |
-| `E`  | API 経由のみ許可（直接アクセス禁止） |
+| `E`  | サーバー側（vtecxnext 経由）のリクエストでのみ有効。ブラウザーから vte.cx への直接のリクエストには効かない |
+| `O`  | そのエントリ自身にだけ有効（配下には効かない） |
+| `L`  | 配下のエントリにだけ有効（そのエントリ自身には効かない） |
 
 - `/_group/$admin` には必ず `CURD` を付与する（`E` を付けると直接アクセスが制限される）
 - ログインユーザー（`+`）には `CURDE` を付与し、API 経由のみに制限する
@@ -287,7 +290,7 @@ const entry = {
   id: existing?.id,
   myData: { ... },
 }
-await vtecxnext.put({ feed: { entry: [entry] } })
+await vtecxnext.put([entry])
 
 // ❌ NG: existing.contributor を引き継ぐ（作成者以外が実行すると "is not writeable" で失敗する）
 // contributor: existing?.contributor,
@@ -304,10 +307,12 @@ await vtecxnext.put({ feed: { entry: [entry] } })
 フレームワークが 403 を返した場合、クライアントはセッション切れまたは権限不足として処理する。
 
 ```typescript
-if (error?.status === 403) {
+if (error?.status === 401 || error?.status === 403) {
   router.push("/login")
 }
 ```
+
+> 未ログインで `uid()` などを呼ぶと 401、未ログインで権限のないデータにアクセスすると 403 になる。
 
 ---
 
@@ -346,9 +351,12 @@ if (error?.status === 403) {
 | `string`           | 文字列                 |
 | `int`              | 整数                   |
 | `long`             | 大きな整数（金額など） |
-| `date`             | 日付（ISO 8601）       |
+| `date`             | 日時（`yyyy-MM-dd`、`yyyy-MM-ddTHH:mm:ss+09:00`、`yyyyMMddHHmmss` など）|
 | `boolean`          | 真偽値                 |
 | `float` / `double` | 小数                   |
+| `desc`             | 降順ソート用。`{項目名}_desc(desc)` と書くと、その項目の降順で並ぶ |
+
+- 型を省略した場合や、上記以外の型を書いた場合は `string` になる。`string` に入れられるのは 10MiB まで。
 
 ### スキーマ変更の制約
 
@@ -421,8 +429,8 @@ password#
 | `field;path`          | 全文検索インデックス   | 部分一致検索（`like` 検索）      |
 | `field1\|field2;path` | 複数フィールド全文検索 | 複数フィールドをまとめて全文検索 |
 | `field::path`         | DISTKEY                | 2 項目の組み合わせ検索の 1 項目目（「データ構築の実践的注意点」§7） |
-| `field:path=role`     | フィールド ACL         | 指定ロールのみ読み書き可         |
-| `field#`              | 暗号化                 | フィールド値をサーバー側で暗号化 |
+| `field={主体}+{RW}`   | フィールド ACL         | 主体（UID・グループ・`/*`）ごとに読込（R）・書込（W）を指定。カンマで複数。例: `customer.secret=/_group/$admin+RW,/*+R`。インデックスと同時に書く場合は `field:path=…` |
+| `field#`              | 暗号化                 | フィールド値をサーバー側で暗号化（インデックスとは併用できない） |
 
 #### 注意事項
 
@@ -495,10 +503,12 @@ const email: string = userEntry?.contributor?.[0]?.email ?? ""
 
 | フィールド             | 内容                                  |
 | ---------------------- | ------------------------------------- |
-| `title`                | UID                                   |
+| `title`                | アカウント                            |
 | `subtitle`             | ニックネーム                          |
-| `summary`              | ステータス（`Activated` / `Interim`） |
-| `contributor[0].email` | メールアドレス                        |
+| `summary`              | ステータス（下表）                    |
+| `contributor[0].email` | メールアドレス（入力したままの表記）  |
+
+`vtecxnext.whoami()` でも同じエントリを取得できる。
 
 ### アカウントの状態
 
@@ -506,6 +516,8 @@ const email: string = userEntry?.contributor?.[0]?.email ?? ""
 | ------ | ----------- | ---------------------------- |
 | 仮登録 | `Interim`   | 不可（確認メール未クリック） |
 | 本登録 | `Activated` | 可                           |
+| 無効   | `Revoked`   | 不可（`revokeuser` で無効化） |
+| 退会   | `Cancelled` | 不可（`canceluser` で退会）   |
 
 ### サービス名の取得
 
@@ -521,19 +533,19 @@ const entry = {
   link: [{ ___rel: "self", ___href: `/crm/user/${uid}` }],
   user: { displayName: "John Doe", role: "sales" },
 }
-await vtecxnext.put({ feed: { entry: [entry] } })
+await vtecxnext.put([entry])
 ```
 
 ---
 
 ## パスワード変更
 
-vtecxnext のパスワード変更には **2 つのフロー** がある。いずれも内部で `vtecxnext.changepass()` を呼び出し、vte.cx の `PUT /_changephash` エンドポイントに送信する。
+vtecxnext のパスワード変更には **2 つのフロー** がある。いずれも内部で `vtecxnext.changepass()` を呼び出し、vte.cx の `PUT /d/?_changephash` に送信する。
 
 ### SDK メソッド
 
 ```typescript
-vtecxnext.changepass(newpswd: string, oldpswd?: string, passresetToken?: string)
+vtecxnext.changepass(newpswd: string, oldpswd?: string, passresetToken?: string, rxid?: string)
 ```
 
 | 引数             | 説明                                                       |
@@ -541,6 +553,7 @@ vtecxnext.changepass(newpswd: string, oldpswd?: string, passresetToken?: string)
 | `newpswd`        | 新しいパスワード（ハッシュ済み）                           |
 | `oldpswd`        | 現在のパスワード（ハッシュ済み）。ログイン済みフローで使用 |
 | `passresetToken` | パスワードリセットトークン。メールリセットフローで使用     |
+| `rxid`           | 指定すると、その RXID で認証してから変更する（`loginWithRxid` の代わり） |
 
 パスワードは送信前に `getHashpass(password)`（`@vtecx/vtecxauth`）でハッシュする。
 
@@ -600,13 +613,13 @@ await vtecxnext.changepass(data.newpswd, data.oldpswd, data.passresetToken)
 
 | メソッド                         | 用途                                           |
 | -------------------------------- | ---------------------------------------------- |
-| `addGroup(group)`                | 自分をグループに登録（グループがなければ作成） |
+| `addGroup(group)`                | 自分をグループに登録（グループのフォルダは作られない。事前に必要） |
 | `joinGroup(group)`               | 管理者に招待されたグループへの参加確認         |
 | `addGroupByAdmin(uids, group)`   | 管理者が指定ユーザーをグループに追加           |
 | `leaveGroup(group)`              | グループから脱退                               |
 | `leaveGroupByAdmin(uids, group)` | 管理者がユーザーをグループから削除             |
 | `isGroupMember(uri)`             | ログインユーザーのグループ所属確認             |
-| `getGroups()`                    | サービス内の全グループ一覧取得                 |
+| `getGroups()`                    | ログインユーザーが所属するグループの一覧取得   |
 
 ```typescript
 await vtecxnext.addGroup("/_group/sales")
@@ -718,14 +731,10 @@ await vtecxnext.deleteEntry(`/crm/member/${uid}/${cid}`)
 
 ```typescript
 // ✅ 複数エントリを1回の put() にまとめる
-await vtecxnext.put({
-  feed: {
-    entry: [
-      { link: [{ ___rel: 'self', ___href: '/crm/customer/001' }], customer: {...}, contributor },
-      { link: [{ ___rel: 'self', ___href: '/crm/customer/002' }], customer: {...}, contributor },
-    ]
-  }
-})
+await vtecxnext.put([
+  { link: [{ ___rel: 'self', ___href: '/crm/customer/001' }], customer: {...}, contributor },
+  { link: [{ ___rel: 'self', ___href: '/crm/customer/002' }], customer: {...}, contributor },
+])
 ```
 
 ### ⚠️ 親子データは必ず親を先に配置する
@@ -734,15 +743,11 @@ await vtecxnext.put({
 
 ```typescript
 // ✅ 正しい順序: 親 → 子パス
-await vtecxnext.put({
-  feed: {
-    entry: [
-      { link: [{ ___rel: 'self', ___href: '/crm/customer/001' }], customer: {...}, contributor },
-      { link: [{ ___rel: 'self', ___href: '/crm/customer/001/contact' }], contributor },
-      { link: [{ ___rel: 'self', ___href: '/crm/customer/001/activity' }], contributor },
-    ]
-  }
-})
+await vtecxnext.put([
+  { link: [{ ___rel: 'self', ___href: '/crm/customer/001' }], customer: {...}, contributor },
+  { link: [{ ___rel: 'self', ___href: '/crm/customer/001/contact' }], contributor },
+  { link: [{ ___rel: 'self', ___href: '/crm/customer/001/activity' }], contributor },
+])
 // ❌ 誤った順序: 子パスを先に置くと Parent path is required エラー
 ```
 
@@ -763,7 +768,7 @@ _mail.user=apikey
 _mail.password=SG.your-sendgrid-api-key
 _mail.from=no-reply@your-domain.com
 _mail.from.personal=Your Service Name
-_mail.transport.protocol=smtps
+_mail.transport.protocol=smtp
 _mail.smtp.host=smtp.sendgrid.net
 _mail.smtp.port=587
 _mail.smtp.auth=true
@@ -773,13 +778,16 @@ _mail.smtp.auth=true
 
 | キー                  | 説明                                         |
 | --------------------- | -------------------------------------------- |
-| `_recaptcha.sitekey`  | reCAPTCHA v2 サイトキー                      |
-| `_mail.user`          | SMTPユーザー名（SendGrid は固定値 `apikey`） |
+| `_recaptcha.sitekey`  | reCAPTCHA Enterprise（スコア型）のサイトキー。チェックボックス型は `_recaptcha.sitekey.v2`。Enterprise を使う場合は `_recaptcha.projectid` と、`/_settings/recaptcha.json` のサービスアカウントの秘密鍵も必要。どちらのサイトキーもない場合は従来の reCAPTCHA（`_recaptcha.secretkey`） |
+| `_mail.user`          | SMTPユーザー名（SendGrid は固定値 `apikey`）。省略時は `_mail.from` |
 | `_mail.password`      | SMTPパスワード（SendGrid APIキー）           |
 | `_mail.from`          | 送信元メールアドレス                         |
 | `_mail.from.personal` | 送信者表示名                                 |
 | `_mail.smtp.host`     | SMTPホスト（SendGrid: `smtp.sendgrid.net`）  |
 | `_mail.smtp.port`     | SMTPポート（`587`）                          |
+| `_mail.transport.protocol` | `smtp` または `smtps`。ポート 587（STARTTLS）を使う場合は `smtp`。`smtps` にすると `_mail.smtp.port` は使われず、SSL の 465 番に接続する |
+| `_mail.smtp.auth`     | SMTP 認証を行うか（省略時 `true`）           |
+| `_mail.smtp.starttls.enable` | STARTTLS を行うか（省略時 `true`）     |
 
 ### `/_settings/adduser` — ユーザー登録確認メール
 
@@ -824,9 +832,11 @@ ${VTECXNEXT_URL}/change-password?${PASSRESET_TOKEN}</summary>
 
 | 変数                 | 内容                                                             |
 | -------------------- | ---------------------------------------------------------------- |
-| `${VTECXNEXT_URL}`   | アプリのベースURL（`.env.local` の `NEXT_PUBLIC_VTECXNEXT_URL`） |
-| `${RXID}`            | 本登録トークン（フレームワークが自動生成）                       |
-| `${PASSRESET_TOKEN}` | パスワードリセットトークン（フレームワークが自動生成）           |
+| `${VTECXNEXT_URL}`   | アプリのベースURL（`.env.local` の `NEXT_PUBLIC_VTECXNEXT_URL`）。**vte.cx サーバーは置き換えない**。プロジェクトのアップロード処理で置き換えてから登録する |
+| `${URL}`             | サービスの URL（vte.cx が置き換える）                             |
+| `${RXID}`            | 本登録トークン（vte.cx が置き換える）                             |
+| `${PASSRESET_TOKEN}` | `_passreset_token={トークン}&_RXID={RXID}` の文字列（vte.cx が置き換える） |
+| `${PASSWORD}`        | `adduserByAdmin` でパスワードを自動生成した場合のパスワード        |
 
 ---
 
@@ -946,7 +956,7 @@ BigQuery のテーブルは**そのエンティティを初めて `putBDBQ`/`pos
 | 2. BQ 書き込み | 非同期 | サーバ内の非同期タスクが BQ に行を追加する |
 | 3. 失敗時の再送 | 非同期（定期） | 2 が失敗すると `/_bdbq/{連番}` に再送記録を作る。定期チェック（バッチジョブサーバの `?_check`）が記録を読み、**その時点の BDB の内容**を BQ に送り直す |
 
-- `bulkPutBDBQ` / `deleteBDBQ` の `async` 指定は、**段階 1 も非同期にするか**を決める。`async=false` でも段階 2 は非同期。
+- `putBDBQ` / `postBDBQ` / `deleteBDBQ` の `async` 指定は、**段階 1 も非同期にするか**を決める。`async=false` でも段階 2 は非同期。
 
 #### BQ テーブルの持ち方と読み方（必須）
 
@@ -1019,7 +1029,7 @@ WHERE f.deleted = false
 #### インデックスは既存データに遡及しない → `_updateindex` で作り直す
 
 - 後から追加したインデックスは、登録済みのエントリを検索対象にしない。**エラーにならず、黙って検索結果から漏れる。**
-- インデックスを追加・変更したら、`pnpm upload:template` の後に **`PUT /d/?_updateindex`** でインデックスを作り直す。
+- インデックスを追加・変更したら、`pnpm upload:template` の後に **`PUT /d/?_updateindex`**（vtecxnext では `updateIndex()`）でインデックスを作り直す。
 
 ```json
 {
@@ -1034,19 +1044,23 @@ WHERE f.deleted = false
 | 項目 | 内容 |
 | --- | --- |
 | `link rel="self"` | 作り直す対象の**親キー**。配下のエントリをすべてたどる |
-| `title` | 対象の項目名（カンマ区切り）。空なら全項目 |
+| `title` | 対象の項目名（カンマ区切り）。空なら全インデックス項目 |
+| `category` の `scheme` | DISTKEY の項目名（任意） |
 | 実行できる人 | サービス管理者（`/_group/$admin`）のみ |
 | 実行方式 | 非同期（202 Accepted）。バッチジョブサーバが配下をカーソルで全件たどって作り直す |
 
 - 親キーごとに指定する必要がある。`/company/{cc}/tenant/{mc}/...` のように親が分かれている場合は、対象の親キーをすべて並べる。
 - 完了を知る手段はない。作り直しの途中の検索は、一部だけを返す。
-- `_deleteindex` で、同じ指定のインデックスを削除できる。
+- `_deleteindex`（vtecxnext では `deleteIndex()`）で、同じ指定のインデックスを削除できる。
 
 #### DISTKEY（2 項目の組み合わせ検索）
 
 - `<rights>` に `field::path` の形で書く（例: `deal.owner_uid::/crm/deal`）。2 つ目の条件に使う項目には、通常のインデックス（`field:path`）も設定する。
-- DISTKEY を設定したフォルダでは、**1 つ目の条件を DISTKEY の一致、2 つ目をインデックス**として使える。「事業コードで一致＋状態」「担当者で一致＋日付順」のような 2 項目の組み合わせ検索ができる。
-- 設定したフォルダでは、インデックス検索・全文検索で **DISTKEY の条件が必須**になる。既存のフォルダに設定する場合は、`_updateindex` での作り直しと検索条件の見直しが必要。
+- DISTKEY を設定したフォルダでは、インデックスと全文検索インデックスが DISTKEY の値ごとに分けて作られる。**検索条件の先頭を DISTKEY、その次をインデックス項目**にすると、「事業コードで一致＋状態」「担当者で一致＋日付順」のような 2 項目の組み合わせ検索ができる。例: `/crm/deal?f&deal.owner_uid-eq-{uid}&deal.stage-eq-open`
+- **インデックス検索で DISTKEY の条件を先頭に指定しないと、エラーにはならず、インデックスを使わないメモリでの照合になる。** メモリでの照合には上限がある（下記）ので、大きなフォルダでは結果が欠けることがある。
+- **全文検索では DISTKEY の条件（一致 `-eq-`）が必須。** 位置は問わない。指定しないと `Distkey is required in the case of the key and full text search.` エラーになる。
+- 既存のフォルダに設定する場合は、`_updateindex` での作り直しと検索条件の見直しが必要。
+- 検索でどのインデックスが使われるかは、`GET {キー}?f&{検索条件}&_checkindex` で確認できる（サービス管理者のみ）。
 
 #### その他
 
@@ -1060,6 +1074,22 @@ WHERE f.deleted = false
 - **`revision` を省略しても 409 になることがある。** 更新中のキーには排他フラグが立つため、同じキーへの書き込みが同時に来ると、後から来た側は待たずに 409 になる。409 は「少し待って再実行」で回復できるようにする。
 - 排他は書き込み処理の間だけ有効なフラグで、BDB のトランザクションとは別のもの。**「読んでから書く」処理は、`revision` を付けて 409 なら読み直す**形にする。`revision` なしで読み直さずに書くと、他の更新を上書きする。
 - **数値の加算・減算（在庫数・残高など）は、読み直しの代わりに `?_increment` を使う**（§8.2）。
+
+### 8.1 更新時のマージは「最上位の項目単位」
+
+- 更新（put）では、現在のエントリに、**リクエストで値がある最上位の項目だけ**を上書きする。値のない（送らなかった）最上位の項目は現在の値が残る。
+- **最上位の項目の中身は、項目ごとではなく丸ごと置き換わる。** 例えば現在 `customer: { name, address, phone }` のエントリに `customer: { phone }` だけを送ると、`name` と `address` は消える。
+
+```typescript
+// ❌ NG: customer.phone だけを送る → customer.name / address が消える
+{ link: [...], customer: { phone: '03-...' } }
+
+// ✅ OK: 現在の customer を取得し、変更した値を含めて丸ごと送る
+const existing = await vtecxnext.getEntry(uri)
+{ link: [...], id: existing.id, customer: { ...existing.customer, phone: '03-...' } }
+```
+
+- `link` は rel ごとに、送れば置き換え・送らなければ現在の値が残る。`contributor` は送らなければ現在の値が残る（「アクセス制御」の contributor の節）。
 
 ### 8.2 数値項目の加算は `?_increment`
 
@@ -1090,22 +1120,6 @@ await vtecxnext.put([
 - 加算結果が `int` / `long` の範囲を超えると 400（`Overflow occurred in increment.`）。
 - **put 専用。** post に含めると 400（`_increment can only be specified with PUT.`）。
 - `addids`（採番カウンタ）はエントリの登録・更新とは別のトランザクションで確定する。**数量と伝票を必ずそろえたい場合は `addids` ではなく `?_increment` を使う。**
-
-### 8.1 更新時のマージは「最上位の項目単位」
-
-- 更新（put）では、現在のエントリに、**リクエストで値がある最上位の項目だけ**を上書きする。値のない（送らなかった）最上位の項目は現在の値が残る。
-- **最上位の項目の中身は、項目ごとではなく丸ごと置き換わる。** 例えば現在 `customer: { name, address, phone }` のエントリに `customer: { phone }` だけを送ると、`name` と `address` は消える。
-
-```typescript
-// ❌ NG: customer.phone だけを送る → customer.name / address が消える
-{ link: [...], customer: { phone: '03-...' } }
-
-// ✅ OK: 現在の customer を取得し、変更した値を含めて丸ごと送る
-const existing = await vtecxnext.getEntry(uri)
-{ link: [...], id: existing.id, customer: { ...existing.customer, phone: '03-...' } }
-```
-
-- `link` は rel ごとに、送れば置き換え・送らなければ現在の値が残る。`contributor` は送らなければ現在の値が残る（「アクセス制御」の contributor の節）。
 
 ### 9. 一覧の全件列挙は `?l=*`（既定ページサイズの切り捨て回避）
 
@@ -1179,11 +1193,11 @@ const entry = {
 
 ### 403 Forbidden
 
-**原因**: アクセス権限がない、またはセッションが切れている。
+**原因**: アクセス権限がない。未ログイン（セッション切れを含む）のまま、ログインユーザーにしか権限のないデータにアクセスした場合も 403 になる。
 
 **対処**:
 
-- セッション切れ → ログイン画面へ自動遷移
+- 未ログイン（セッション切れ） → ログイン画面へ自動遷移
 - `folderacls.json` のパスに権限が付与されていない → 権限設定を見直して `pnpm upload:folderacls` を再実行
 
 > localhost と `https://{サービス名}.vte.cx` はセッションが独立している。localhost で確認する場合は localhost でログインし直す必要がある。
@@ -1192,7 +1206,9 @@ const entry = {
 
 ### 401 Unauthorized
 
-**原因**: 認証情報が間違っている（IDまたはパスワードの誤り）。
+**原因**: 認証情報が間違っている（IDまたはパスワードの誤り）。または、未ログイン（セッション切れを含む）で `uid()`・`whoami()` など、ログインが前提のメソッドを呼んだ。
+
+`login()` は失敗しても例外をスローせず、戻り値の `status` に 401 を返す。
 
 ---
 

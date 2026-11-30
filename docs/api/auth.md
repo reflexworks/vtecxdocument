@@ -22,7 +22,7 @@ isLoggedin(): Promise<boolean>
 uid(): Promise<string>
 ```
 
-ログインユーザーの UID を返す。未ログインの場合はエラーをスロー。
+ログインユーザーの UID を返す。未ログインの場合は 401 の `VtecxNextError` をスローする。
 
 ```typescript
 const uid = await vtecxnext.uid()
@@ -60,7 +60,7 @@ const serviceName = await vtecxnext.service()
 now(): Promise<string>
 ```
 
-サーバーの現在日時を ISO 8601 形式で返す。
+vte.cx サーバーの現在日時を文字列で返す。
 
 ---
 
@@ -70,17 +70,17 @@ now(): Promise<string>
 rxid(): Promise<string>
 ```
 
-リクエスト ID を返す。
+ログインユーザーの RXID（一度だけ使える認証用トークン）を発行して返す。`loginWithRxid` や、メール本文の `${RXID}` と同じ種類のトークン。
 
 ---
 
 ### `whoami()`
 
 ```typescript
-whoami(): Promise<any>
+whoami(): Promise<Entry[]>
 ```
 
-ログインユーザーの詳細情報を feed 形式で返す。
+ログインユーザーのユーザーエントリ（`/_user/{uid}`）を返す。`title` がアカウント、`subtitle` がニックネーム、`summary` がステータス、`contributor` の `email` がメールアドレス。未ログインの場合は 401。
 
 ---
 
@@ -92,7 +92,17 @@ whoami(): Promise<any>
 login(wsse: string, reCaptchaToken?: string): Promise<StatusMessage>
 ```
 
-WSSE 認証情報を使ってログインする。
+WSSE 認証情報を使ってログインし、成功するとセッションの Cookie をレスポンスに設定する。
+
+**ログインに失敗しても例外はスローされない。** 戻り値の `status` で結果を判定する。
+
+| `status` | 意味 |
+| --- | --- |
+| `200` | ログイン成功 |
+| `203` | 2 段階認証（TOTP）を設定したユーザー。続けて `loginWithTotp` を呼ぶ |
+| `401` | 認証失敗（`message` に理由） |
+
+- 続けて失敗した回数がプロパティ `_wsse.without.captcha`（既定 2）を超えると、reCAPTCHA のトークンが必要になる（`reCaptchaToken` に指定する）。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
@@ -107,7 +117,7 @@ WSSE 認証情報を使ってログインする。
 loginWithRxid(rxid: string): Promise<StatusMessage>
 ```
 
-RXID を使ってセッションを確立する。パスワードリセットフローや仮登録完了フローで使用。
+RXID を使ってセッションを確立する。パスワードリセットフローや仮登録完了フローで使用。`login` と同じく、失敗しても例外はスローされず `status` で判定する。
 
 ```typescript
 const rxid = vtecxnext.getParameter('_RXID') ?? ''
@@ -122,12 +132,22 @@ await vtecxnext.loginWithRxid(rxid)
 loginWithTotp(totp: string, isTrustedDevice: boolean): Promise<StatusMessage>
 ```
 
-TOTP（ワンタイムパスワード）を使ってログインする。多要素認証（MFA）フローで使用。
+TOTP（ワンタイムパスワード）を使ってログインする。多要素認証（MFA）フローで使用。`login` が `203` を返した後に呼ぶ。失敗しても例外はスローされず `status` で判定する。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
 | `totp` | `string` | ワンタイムパスワード |
 | `isTrustedDevice` | `boolean` | 信頼済みデバイスとして登録するか |
+
+---
+
+### `loginWithWsseApiKey(wsse)`
+
+```typescript
+loginWithWsseApiKey(wsse: string): Promise<StatusMessage>
+```
+
+API キーを使った WSSE（`X-WSSE-APIKEY` ヘッダ）でログインする。`login` と同じく、失敗しても例外はスローされず `status` で判定する。
 
 ---
 

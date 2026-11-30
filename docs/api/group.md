@@ -2,7 +2,10 @@
 
 ユーザーのグループ参加・脱退・管理者操作などを行うメソッド群。
 
-グループは `folderacls.json` に事前登録が必要。詳細は [framework.md](../framework.md#グループ管理) を参照。
+グループのフォルダ（例: `/_group/sales`）は事前に登録しておく必要がある（`folderacls.json`）。詳細は [framework.md](../framework.md#グループ管理) を参照。
+
+- `/_group` 配下のグループと、自分で作ったグループは、エントリ（`{グループ}/{UID}`）とエイリアス（`/_user/{UID}/group/{selfid}`）があれば所属とみなされる。
+- それ以外の場所のグループ（例: `/_user/{uid}/group/...` 配下のユーザー作成グループ）は、グループ管理者と参加者の両方の署名が必要。
 
 ---
 
@@ -11,10 +14,12 @@
 ### `addGroup(group, selfid?)`
 
 ```typescript
-addGroup(group: string, selfid?: string): Promise<any>
+addGroup(group: string, selfid?: string): Promise<Entry>
 ```
 
-自分自身をグループに登録する。グループが存在しない場合は作成される。
+自分自身をグループに登録する（署名なし）。`{グループ}/{UID}` のエントリと、エイリアス `/_user/{UID}/group/{selfid}` を作る。`selfid` を省略するとグループのキーの末尾の階層になる。
+
+- **グループのフォルダは作られない。** グループのフォルダがあらかじめ存在し、ログインユーザーがそこに登録（C）できる ACL が必要。
 
 ```typescript
 await vtecxnext.addGroup('/_group/sales')
@@ -25,10 +30,10 @@ await vtecxnext.addGroup('/_group/sales')
 ### `joinGroup(group, selfid?)`
 
 ```typescript
-joinGroup(group: string, selfid?: string): Promise<any>
+joinGroup(group: string, selfid?: string): Promise<Entry>
 ```
 
-管理者から招待されたグループへの参加を確認する。
+グループ管理者が登録・署名した `{グループ}/{UID}` のエントリに、自分のエイリアスを作って署名し、参加を確定する。エントリがない場合や、グループ管理者の署名が正しくない場合は 403。
 
 ---
 
@@ -38,7 +43,7 @@ joinGroup(group: string, selfid?: string): Promise<any>
 leaveGroup(group: string): Promise<boolean>
 ```
 
-自分自身をグループから脱退させる。
+自分自身をグループから脱退させる（自分のエイリアスを外す）。
 
 ---
 
@@ -47,10 +52,10 @@ leaveGroup(group: string): Promise<boolean>
 ### `addGroupByAdmin(uids, group, selfid?)`
 
 ```typescript
-addGroupByAdmin(uids: string[], group: string, selfid?: string): Promise<any>
+addGroupByAdmin(uids: string[], group: string, selfid?: string): Promise<Entry[]>
 ```
 
-管理者権限で指定ユーザー（複数）をグループに追加する。
+指定ユーザー（複数）を署名なしでグループに参加登録する。ユーザー管理者（`/_group/$useradmin`）またはグループ管理者が実行できる。グループ管理者が指定できるのは、自分が管理するグループのメンバーだけ（それ以外は 403）。
 
 ```typescript
 await vtecxnext.addGroupByAdmin(['uid1', 'uid2'], '/_group/sales')
@@ -61,20 +66,20 @@ await vtecxnext.addGroupByAdmin(['uid1', 'uid2'], '/_group/sales')
 ### `leaveGroupByAdmin(uids, group)`
 
 ```typescript
-leaveGroupByAdmin(uids: string[], group: string): Promise<any>
+leaveGroupByAdmin(uids: string[], group: string): Promise<Entry[]>
 ```
 
-管理者権限で指定ユーザーをグループから削除する。
+指定ユーザーをグループから退会させる。実行できるユーザーは `addGroupByAdmin` と同じ。
 
 ---
 
 ### `noGroupMember(uri)`
 
 ```typescript
-noGroupMember(uri: string): Promise<any>
+noGroupMember(uri: string): Promise<Entry[]>
 ```
 
-グループに登録されているが、正式なメンバーになっていないエントリの一覧を取得する（グループが署名を要求する場合に、署名が無い／不正なエントリが対象）。
+指定したキー配下のエントリのうち、ログインユーザーがまだ署名していないもの（未参加の招待）を取得する。
 
 ---
 
@@ -86,7 +91,7 @@ noGroupMember(uri: string): Promise<any>
 getGroups(): Promise<string[] | null>
 ```
 
-ログインユーザーが所属するグループ名の一覧を取得する。所属がない場合は `null`。
+ログインユーザーが所属するグループのキーの一覧を取得する。所属がない場合は `null`。
 
 ```typescript
 const groups = await vtecxnext.getGroups()
@@ -128,10 +133,14 @@ const isAdmin = await vtecxnext.isAdmin()
 ### `createGroupadmin(createGroupadminInfos)`
 
 ```typescript
-createGroupadmin(createGroupadminInfos: CreateGroupadminInfo[]): Promise<any>
+createGroupadmin(createGroupadminInfos: CreateGroupadminInfo[]): Promise<MessageResponse>
 ```
 
-グループ管理者を作成する。グループ名と管理者 UID の組を配列で渡す。
+グループ管理者を作成する。グループ名と管理者 UID の組を配列で渡す。ユーザー管理者（`/_group/$useradmin`）が実行できる。
+
+- グループ `/_group/{グループ名}` と、管理用のグループ `/_group/$groupadmin_{グループ名}` を作り、指定したユーザーを両方に参加させる。
+- グループ名は `$` で始められず、`/` も含められない。管理者に指定できるのは本登録（Activated）のユーザーだけ。
+- グループ管理者は、`adduserByGroupadmin` でユーザーを登録し、そのユーザーのステータス変更・パスワード変更・削除ができる（`user.md` 参照）。
 
 ```typescript
 type CreateGroupadminInfo = {
@@ -145,7 +154,10 @@ type CreateGroupadminInfo = {
 ### `deleteGroupadmin(groupNames, async?)`
 
 ```typescript
-deleteGroupadmin(groupNames: string[], async?: boolean): Promise<any>
+deleteGroupadmin(groupNames: string[], async?: boolean): Promise<MessageResponse>
 ```
 
-指定したグループ（複数）の管理者を削除する。
+グループ管理者の設定を削除する。ユーザー管理者が実行できる。
+
+- **管理用のグループ `/_group/$groupadmin_{グループ名}` だけでなく、管理対象のグループ `/_group/{グループ名}` もメンバーの登録ごと削除する。** あわせて、ユーザーのエントリに付けたグループ管理者の ACL を外す。
+- `async` を `true` にすると完了を待たずに戻る。
