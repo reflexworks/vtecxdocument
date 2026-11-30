@@ -130,6 +130,22 @@ await vtecxnext.put({
 | `async` | `boolean?` | 非同期処理フラグ（省略可） |
 | `targetService` | `string?` | 連携サービス名（省略可） |
 
+#### 数値項目の加算（`?_increment`）
+
+エントリの `id` に `?_increment` を指定すると、書いた数値項目（`int` / `long`）の値を差分として現在値に加算する。同じ put の他のエントリと 1 トランザクションで確定する。
+
+```typescript
+await vtecxnext.put([
+  { id: '?_increment', link: [{ ___rel: 'self', ___href: '/inventory/stock/S001' }], stock: { quantity: -3 } },
+  { link: [{ ___rel: 'self', ___href: '/inventory/shipment/A100' }], shipment: { item_code: 'S001', quantity: 3 } },
+])
+```
+
+- 加算エントリに書けるのは `id`・`link` と加算する数値項目だけ。キー必須（`#` 不可）。put 専用（post では 400）。
+- 指定しなかった項目は現在の値のまま残る。エントリが無ければ 0 から加算して登録する。
+- template の範囲指定（`{0~}` など）は加算後の値で検証される。
+- 詳細・エラーは framework.md の「8.2 数値項目の加算は `?_increment`」 を参照。
+
 ---
 
 ## データ削除
