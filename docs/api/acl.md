@@ -29,7 +29,10 @@ urn:vte.cx:acl:+,CURDE                ← ログインユーザー全員にCURDE
 urn:vte.cx:acl:{uid},CURD             ← 特定ユーザーにCURD権限
 urn:vte.cx:acl:/_group/viewer,R       ← viewerグループに読み取り権限のみ
 urn:vte.cx:acl:*,R                    ← 未ログインを含む全員に読み取り権限
+urn:vte.cx:acl:/_group/store_${deal.store_code}_staff,R   ← 対象エントリの deal.store_code の値のグループに読み取り権限
 ```
+
+`${項目名}` は項目値 ACL。対象エントリのその項目の値で置き換えたグループで判定する（グループ指定でのみ使える。値がない・不正な値の場合は認可されない）。詳細は [framework.md](../framework.md#項目値-acl項目名) を参照。
 
 権限の文字は `C`（作成）・`R`（読取）・`U`（更新）・`D`（削除）に加えて、次を組み合わせられる。
 
