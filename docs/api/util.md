@@ -216,12 +216,16 @@ batchjobexectime(): Promise<number>
 updateIndex(indexInfos: IndexInfo[]): Promise<void>
 ```
 
-登録済みのエントリのインデックスを作り直す。対象は、指定した親キーの**直下**のエントリだけ。インデックス定義の親キーが正規表現（例: `/crm/customer/[^/]+/history`）の場合は、該当する親キーをすべて列挙して渡す。template にインデックスを追加・変更した後に実行する（追加前に登録したエントリは、作り直すまで検索結果から漏れる）。非同期で処理され、完了を知る手段はない。
+登録済みのエントリのインデックスを作り直す。対象は、指定した親キーの**直下**のエントリだけ。インデックス定義の親キーが正規表現（例: `/crm/customer/[^/]+/history`）の場合は、該当する親キーをすべて列挙して渡す。template にインデックスを追加・変更した後に実行する。非同期で処理される。
+
+- 親キーが 1 つのパスの定義は、template の更新で building（検索に使わない）になり、作り直しが終わると ready（検索に使う）になる。状態は `/_settings/indexstatus` で確認できる（サービス管理者のみ）。
+- 親キーが正規表現の定義は状態を管理しないので、作り直すまで追加前に登録したエントリが検索結果から漏れ、完了を知る手段もない。
+- 複合インデックスは `fields` に `'deal.status+deal.deal_date'` のように定義どおりに書く。構成項目だけを指定しても作り直されない。
 
 ```typescript
 type IndexInfo = {
   uri?: string       // 作り直す対象の親キー。対象はその直下のエントリだけ（配下は再帰的にたどらない）
-  fields?: string[]  // 対象の項目名。省略するとすべてのインデックス項目
+  fields?: string[]  // 対象の項目名。省略するとすべてのインデックス項目（複合インデックスを含む）
 }
 
 await vtecxnext.updateIndex([{ uri: '/crm/customer', fields: ['customer.status'] }])
