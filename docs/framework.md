@@ -1205,6 +1205,29 @@ await vtecxnext.put([
 - **put 専用。** post に含めると 400（`_increment can only be specified with PUT.`）。
 - `addids`（採番カウンタ）はエントリの登録・更新とは別のトランザクションで確定する。**数量と伝票を必ずそろえたい場合は `addids` ではなく `?_increment` を使う。**
 
+**1 回の put に複数の加算エントリを含める場合**
+
+- **キーの異なる加算エントリは、いくつでも 1 トランザクションで確定する。** 全キーを排他してから現在値を読み、加算後の値をまとめて検証する。1 件でもエラー（在庫不足など）なら、どのエントリも反映されない。
+- **同じキーのエントリを 2 つ以上含めると 400（`Keys are duplicated.`）で、何も反映されない。** 受注明細ごとに加算エントリを作ると、同じ商品が 2 行あるだけで失敗する。**送る前にキーごとに差分を合計し、1 エントリにまとめる。**
+- **`isbulk: true` は使わない。** 一括更新はエントリを 1 件ずつ別に確定するので、加算と伝票の整合が崩れる。1 回の put の上限（1000 件）を超える場合は、整合が必要な単位で put を分ける。
+- 409 のときは put 全体が反映されていない。`revision` を持たないので、同じ内容をそのまま再送してよい。
+
+```typescript
+// 明細から、在庫キーごとの差分を合計してから加算エントリを作る
+const deltas = new Map<string, number>()
+for (const line of order.lines) {
+  const key = `/inventory/stock/${line.item_code}`
+  deltas.set(key, (deltas.get(key) ?? 0) - line.quantity)
+}
+const feed = [...deltas].map(([key, delta]) => ({
+  id: '?_increment',
+  link: [{ ___rel: 'self', ___href: key }],
+  stock: { quantity: delta },
+}))
+feed.push({ link: [{ ___rel: 'self', ___href: `/inventory/shipment/${order.id}` }], shipment: { status: 'allocated' } })
+await vtecxnext.put(feed)
+```
+
 ### 9. 一覧の全件列挙は `?l=*`（既定ページサイズの切り捨て回避）
 
 - `getFeed` は**既定ページサイズで切り捨てられ得る**。ツリー構築のように全件が要る場合（例: カテゴリの親子組み立て）は **`?l=*`** を付けて全件取得する。付けないと親が欠けて子がルート化しツリーが壊れる。
