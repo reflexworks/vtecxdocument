@@ -37,9 +37,23 @@ getFeed(uri: string, targetService?: string): Promise<Entry[]|undefined>
 指定した URI 配下のエントリ一覧を取得する。データが存在しない場合（204）は `null` を返す（`== null` で判定する）。
 
 - 1 回で返る件数には上限がある。続きがある場合は `getFeedResponse` のヘッダ `x-vtecx-nextpage` にカーソルが返る（`getFeed` では捨てられる）。全件が要る少量データは `?l=*` を付ける。
+- 検索で走査した件数が上限（`_fetch.limit`、既定 50,000 件）を超えると、vte.cx は検索を打ち切り、要求した件数に足りない結果をステータス 206 で返す。このとき `getFeed` は結果を返さず、`FetchLimitExceededError` をスローする。黙って欠けた結果を返すことはない。
+  - `e.nextpage`：続きのカーソル。URI に `p={カーソル}` を付けると続きを取得できる。
+  - `e.entries`：打ち切りまでに取得できたエントリ（要求件数に足りない。0 件のこともある）。
+  - 対策は、インデックスが効く条件で絞り込む（[framework.md](../framework.md#7-フィールドインデックスの実務的制約インデックス設定の補足)）か、`getFeedResponse` で続きを取得すること。
 
 ```typescript
-const entries = await vtecxnext.getFeed('/crm/customer')
+import { isFetchLimitExceededError } from '@vtecx/vtecxnext'
+
+try {
+  const entries = await vtecxnext.getFeed('/crm/customer')
+} catch (e) {
+  if (isFetchLimitExceededError(e)) {
+    // 検索結果が欠けている。条件を絞り込むよう利用者に知らせる、または e.nextpage で続きを取得する
+    return vtecxnext.response(400, { feed: { title: '検索条件を絞り込んでください' } })
+  }
+  throw e
+}
 ```
 
 ---
@@ -51,6 +65,8 @@ getFeedResponse(uri: string, targetService?: string): Promise<VtecxResponse<Entr
 ```
 
 `getFeed` と同様だが、ステータスコードやヘッダを含む `VtecxResponse` 形式で返す。続きのデータがある場合、`header['x-vtecx-nextpage']` にカーソルが入る。次は URI に `p={カーソル}` を付けて取得する。
+
+- 走査件数が上限を超えて検索が打ち切られた場合も、例外をスローせず `status` が `206` で返る。`status === 206` なら結果が欠けているので、カーソルで続きを取得するか、エラーとして扱う。
 
 ---
 

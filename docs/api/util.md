@@ -263,6 +263,14 @@ try {
 }
 ```
 
+### `isFetchLimitExceededError(e)`
+
+```typescript
+isFetchLimitExceededError(e: unknown): e is FetchLimitExceededError
+```
+
+エラーが `FetchLimitExceededError`（`getFeed` の検索結果が走査件数の上限で欠けた）かどうかを判定する型ガード。`isVtecxNextError` でも `true`（`status` は 206）になるので、先に判定する。使い方は [data.md の getFeed](data.md#getfeeduri-targetservice) を参照。
+
 ---
 
 ## 文字列ユーティリティ

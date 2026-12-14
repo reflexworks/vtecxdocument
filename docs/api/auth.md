@@ -151,6 +151,14 @@ API キーを使った WSSE（`X-WSSE-APIKEY` ヘッダ）でログインする�
 
 ---
 
+### `passkeyLoginOptions()` / `passkeyLogin(authenticationResponse)`
+
+Passkey でログインする。`passkeyLoginOptions` でログインオプションを取得し、ブラウザの `navigator.credentials.get()` の結果を `passkeyLogin` に渡す。`passkeyLogin` は `login` と同じく、失敗しても例外はスローされず `status` で判定する（TOTP を設定したユーザーでも `203` にはならない）。
+
+詳細・登録方法・実装例は [passkey.md](passkey.md) を参照。
+
+---
+
 ## ログアウト
 
 ### `logout()`

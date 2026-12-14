@@ -523,7 +523,7 @@ const uid = await vtecxnext.uid()
 ```typescript
 const uid = await vtecxnext.uid()
 const userEntry = await vtecxnext.getEntry(`/_user/${uid}`)
-const email: string = userEntry?.contributor?.[0]?.email ?? ""
+const email: string = userEntry?.contributor?.find((c) => c.email)?.email ?? ""
 ```
 
 #### ユーザーエントリの構造（`/_user/{uid}`）
@@ -533,9 +533,12 @@ const email: string = userEntry?.contributor?.[0]?.email ?? ""
 | `title`                | アカウント                            |
 | `subtitle`             | ニックネーム                          |
 | `summary`              | ステータス（下表）                    |
-| `contributor[0].email` | メールアドレス（入力したままの表記）  |
+| `contributor` の `email` | メールアドレス（入力したままの表記）  |
 
 `vtecxnext.whoami()` でも同じエントリを取得できる。
+
+- `contributor` には `email` 以外の要素（ソーシャルログインの `uri` など）も入ることがあるので、`email` を持つ要素を探して読む（先頭とは限らない）。
+- メールアドレスは Passkey 登録時の確認コードの送信先になる。アカウントを変えずにメールアドレスを登録・変更するには `changeemail`（[api/user.md](api/user.md#メールアドレス登録変更)）を使う。
 
 ### アカウントの状態
 
@@ -865,6 +868,15 @@ ${VTECXNEXT_URL}/change-password?${PASSRESET_TOKEN}</summary>
 | `${PASSRESET_TOKEN}` | `_passreset_token={トークン}&_RXID={RXID}` の文字列（vte.cx が置き換える） |
 | `${PASSWORD}`        | `adduserByAdmin` でパスワードを自動生成した場合のパスワード        |
 
+### その他のメール設定
+
+| エントリ | 用途 | 詳細 |
+| --- | --- | --- |
+| `/_settings/changeaccount` | アカウント変更の確認コードメール | [api/user.md](api/user.md#アカウント変更) |
+| `/_settings/changeemail` | メールアドレス登録・変更の確認コードメール | [api/user.md](api/user.md#メール設定) |
+| `/_settings/changeemail_notice` | メールアドレス変更時に、変更前のメールアドレスへ送る通知（設定がなければ送らない） | [api/user.md](api/user.md#メール設定) |
+| `/_settings/passkeyverify` | Passkey 登録の確認コードメール | [api/passkey.md](api/passkey.md#確認コードメール_settingspasskeyverify) |
+
 ---
 
 ## 管理画面
@@ -1057,8 +1069,9 @@ WHERE f.deleted = false
 
 #### メモリでの照合には上限がある（結果が欠けることがある）
 
-- メモリで照合する件数には上限がある（既定 50,000 件）。上限に達すると、**要求した件数に足りないまま**、続きのカーソルと `rights="*"` の印を付けて結果を返す。
-- **件数が少ない・0 件の結果でも、続きがあることがある。** 大きなフォルダで絞り込みの弱い検索をする場合は、`rights` を確認し、続きを取りに行くかエラーとして扱う。
+- メモリで照合する件数には上限がある（既定 50,000 件）。上限に達すると、**要求した件数に足りないまま**、続きのカーソルを付けてステータス 206 で結果を返す（0 件のこともある）。
+- `getFeed` はこのとき `FetchLimitExceededError` をスローする（`e.nextpage` に続きのカーソル、`e.entries` に取得できた分）。結果が黙って欠けることはない。続きを取りに行く場合は `getFeedResponse` を使い、`status === 206` を確認してカーソルで続きを取得する。
+- XML や MessagePack で受け取ると `feed.rights="*"` の印が付くが、vtecxnext（JSON）では印は見えない。206 で判定する。
 
 #### インデックスは既存データに遡及しない → `_updateindex` で作り直す
 

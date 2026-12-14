@@ -125,6 +125,103 @@ changeaccount_verify(verifyCode: string): Promise<MessageResponse>
 
 `changeaccount()` で送信された確認コードを検証し、変更を確定する。
 
+- メールアドレス（`contributor` の `email`）も新しいアカウントに置き換わる。[`changeemail`](#changeemailemail-mail) で別のメールアドレスを登録していた場合も、その値が置き換わる（メールアドレスが 2 つになることはない）。
+- 変更前のメールアドレスがあった場合は、変更前のメールアドレス宛に変更通知メール（[`/_settings/changeemail_notice`](#メール設定)）が送られ、その後しばらく Passkey を登録できなくなる（[passkey.md](passkey.md#passkey-を登録できるユーザー)）。
+
+---
+
+## メールアドレス登録・変更
+
+アカウントを変えずに、ログインユーザーのメールアドレス（`/_user/{uid}` の `contributor` の `email`）を登録・変更する。主に Passkey 登録時の確認コードの送信先として使う（[passkey.md](passkey.md)）。
+
+- **アカウントがメールアドレスのユーザーは使えない**（エラーになる）。メールアドレスを変える場合は [`changeaccount`](#アカウント変更) を使う。
+- 対象は、管理者がメールアドレス形式でないアカウントで登録したユーザーなど、アカウントを変えたくないユーザー。ソーシャルログインのユーザーは、既存ユーザーとの紐付け（[`mergeOAuthUserLine`](oauth.md#mergeoauthuserlinewsse)）か `changeaccount` を推奨（`changeemail` も使える）。
+- 新しいメールアドレスに確認コードを送り、そのコードを照合して更新する（`changeaccount` と同じ 2 段階）。
+- 他のユーザーと同じメールアドレスも登録できる。
+- 管理者が他のユーザーのメールアドレスを変更する機能はない。
+
+### `changeemail(email, mail?)`
+
+```typescript
+changeemail(email: string, mail?: Entry): Promise<MessageResponse>
+```
+
+新しいメールアドレスに確認コードを送る。この時点ではメールアドレスは変わらない。
+
+| 引数 | 型 | 説明 |
+| --- | --- | --- |
+| `email` | `string` | 新しいメールアドレス |
+| `mail` | `Entry?` | メールの件名（`title`）・テキスト本文（`summary`）・HTML 本文（`content.______text`）。省略時は `/_settings/changeemail` |
+
+次の場合はエラーになる。
+
+- アカウントがメールアドレス
+- `email` がメールアドレスの形式でない、または現在のメールアドレスと同じ（大文字・小文字は区別しない）
+- `mail` の指定も `/_settings/changeemail` の設定もない
+
+---
+
+### `changeemail_verify(verifyCode)`
+
+```typescript
+changeemail_verify(verifyCode: string): Promise<MessageResponse>
+```
+
+`changeemail()` で送られた確認コードを照合し、メールアドレスを更新する。成功時の `feed.title` は `Your email address has been changed.`。
+
+- `changeemail` と同じユーザーでログインした状態で呼ぶ。
+- 確認コードの誤り・期限切れ・不一致回数の超過（`_verify.failed.count`、既定 10 回）は 401 の `VtecxNextError`。
+- 変更前のメールアドレスがあった場合（初めての登録でない場合）は、次のことが行われる。
+  - 変更前のメールアドレス宛に変更通知メール（`/_settings/changeemail_notice`）を送る
+  - 変更前のメールアドレス宛に送った Passkey 登録用の確認コードを無効にする
+  - 変更後しばらく（既定 24 時間）Passkey を登録できなくなる
+
+```typescript
+// API Route の例
+await vtecxnext.changeemail(email)            // 1. 確認コードを送信
+await vtecxnext.changeemail_verify(verifyCode) // 2. ユーザーが入力した確認コードで更新
+```
+
+### メール設定
+
+`/_settings/adduser` などと同じく、`/_settings` 配下のエントリとして登録する。本文中の変数は vte.cx が置き換える。
+
+**`/_settings/changeemail`** — 確認コードメール（`changeemail` で送る）
+
+```xml
+<entry>
+  <link href="/_settings/changeemail" rel="self"/>
+  <title>メールアドレス変更の確認コード</title>
+  <summary>アカウント ${ACCOUNT} のメールアドレス変更の確認コードです。
+
+${VERIFY}</summary>
+</entry>
+```
+
+| 変数 | 内容 |
+| --- | --- |
+| `${VERIFY}` | 確認コード |
+| `${ACCOUNT}` | アカウント |
+
+**`/_settings/changeemail_notice`** — 変更通知メール（`changeemail_verify`・`changeaccount_verify` で、変更前のメールアドレスに送る）
+
+```xml
+<entry>
+  <link href="/_settings/changeemail_notice" rel="self"/>
+  <title>メールアドレスが変更されました</title>
+  <summary>アカウント ${ACCOUNT} のメールアドレスが ${EMAIL} に変更されました。
+心当たりがない場合は、サービス管理者に連絡してください。</summary>
+</entry>
+```
+
+| 変数 | 内容 |
+| --- | --- |
+| `${EMAIL}` | 変更後のメールアドレス。一部が伏せ字になる（例: `ab***@example.com`） |
+| `${ACCOUNT}` | アカウント（`changeaccount` の場合は変更後のアカウント） |
+
+- `/_settings/changeemail_notice` がない場合、変更通知は送られない。不正な変更にユーザーが気付けるよう、**Passkey を使うサービスでは設定する**。
+- 通知メールの送信に失敗しても、メールアドレスの変更は成功する。
+
 ---
 
 ## ユーザー状態管理

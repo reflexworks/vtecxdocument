@@ -12,6 +12,7 @@
 | カテゴリ | 網羅リファレンス |
 | --- | --- |
 | 認証・セッション | [api/auth.md](api/auth.md) |
+| Passkey（登録・ログイン） | [api/passkey.md](api/passkey.md) |
 | データ操作（取得・登録・削除・ページング） | [api/data.md](api/data.md) |
 | ユーザー管理 | [api/user.md](api/user.md) |
 | グループ管理 | [api/group.md](api/group.md) |
@@ -88,7 +89,7 @@ const total = await vtecxnext.count('/crm/customer?f&customer.status-eq-active')
 - `getFeed` は既定のページサイズで切り捨てられ得る。全件が要る少量データは `?l=*` を付ける。
 - 1 回の検索で使うインデックスは 1 つで、検索条件から**自動で選ばれる**（並び順は問わない）。複合インデックス → 一致 → 前方一致 → 範囲の順。DISTKEY のフォルダは DISTKEY の一致条件が必要。
 - インデックスを追加・変更したら `updateIndex()` で作り直す。親キーが 1 つのパスの定義は、作り直すまでメモリでの照合になる。親キーが正規表現の定義は、作り直すまで既存データが**黙って検索結果から漏れる**。
-- メモリでの照合が上限に達すると、件数が足りないまま続きのカーソルと `rights="*"` を付けて返る。0 件に見えても続きがあることがある。
+- メモリでの照合が上限に達すると、vte.cx は件数が足りないまま、続きのカーソルを付けてステータス 206 で返す。`getFeed` はこのとき `FetchLimitExceededError` をスローする（`e.nextpage` に続きのカーソル）。`getFeedResponse` は例外にせず `status === 206` で返す。
 
 ### ページング
 

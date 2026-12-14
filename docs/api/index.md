@@ -1,6 +1,6 @@
 # vtecxnext API インデックス
 
-`@vtecx/vtecxnext` v3.3.2 の全メソッド一覧です。
+`@vtecx/vtecxnext` v4.0.0 の全メソッド一覧です。
 
 公式リファレンス: https://zenn.dev/vtecx/articles/6a02ab2440ef05
 
@@ -11,8 +11,9 @@
 | カテゴリ | ファイル | 主なメソッド |
 | --- | --- | --- |
 | 認証・セッション | [auth.md](auth.md) | `uid`, `login`, `logout`, `loginWithRxid`, `isLoggedin` |
+| Passkey | [passkey.md](passkey.md) | `passkeySendVerifyCode`, `passkeyRegisterOptions`, `createPasskey`, `passkeyLogin`, `getPasskeys` |
 | データ操作 | [data.md](data.md) | `getEntry`, `getFeed`, `put`, `post`, `deleteEntry`, `pagination` |
-| ユーザー管理 | [user.md](user.md) | `adduser`, `changepass`, `revokeuser`, `deleteuser` |
+| ユーザー管理 | [user.md](user.md) | `adduser`, `changepass`, `changeemail`, `revokeuser`, `deleteuser` |
 | グループ管理 | [group.md](group.md) | `addGroup`, `joinGroup`, `leaveGroup`, `isGroupMember`, `isAdmin` |
 | 採番・カウンタ | [counter.md](counter.md) | `allocids`, `addids`, `getids`, `setids` |
 | サーバーセッション | [session.md](session.md) | `setSessionFeed`, `getSessionFeed`, `setSessionString` |
@@ -33,6 +34,10 @@
 `isLoggedin` / `uid` / `account` / `service` / `now` / `rxid` / `whoami` /
 `login` / `loginWithWsseApiKey` / `loginWithRxid` / `loginWithTotp` / `logout`
 
+### Passkey
+`passkeySendVerifyCode` / `passkeyRegisterOptions` / `createPasskey` /
+`passkeyLoginOptions` / `passkeyLogin` / `getPasskeys` / `deletePasskey`
+
 ### データ操作
 `getEntry` / `getFeed` / `getFeedResponse` / `count` / `countResponse` /
 `post` / `put` / `deleteEntry` / `deleteEntries` / `deleteFolder` / `clearFolder` /
@@ -41,7 +46,7 @@
 ### ユーザー管理
 `adduser` / `adduserByAdmin` / `adduserByGroupadmin` /
 `passreset` / `changepass` / `changepassByAdmin` /
-`changeaccount` / `changeaccount_verify` /
+`changeaccount` / `changeaccount_verify` / `changeemail` / `changeemail_verify` /
 `userstatus` / `revokeuser` / `revokeusers` / `activateuser` / `activateusers` /
 `canceluser` / `deleteuser` / `deleteusers`
 
@@ -88,7 +93,7 @@
 ### ユーティリティ
 `getParameter` / `hasParameter` / `buffer` / `isBlank` / `null2blank` /
 `checkXRequestedWith` / `setResponseHeader` / `response` / `sendMessage` /
-`property` / `log` / `isVtecxNextError` / `verifyRecaptcha` /
+`property` / `log` / `isVtecxNextError` / `isFetchLimitExceededError` / `verifyRecaptcha` /
 `accesscount` / `storageusage` / `batchjobexectime` / `updateIndex` / `deleteIndex`
 
 ---
@@ -119,6 +124,7 @@ await vtecxnext.init()
 | --- | --- |
 | `VtecxNextError` | vte.cx がエラーを返した場合など。`status`（HTTP ステータス）と `message`（vte.cx のメッセージ）を持つ |
 | `FetchError` | vte.cx との通信そのものの失敗（`VtecxNextError` を継承。`status` は 500） |
+| `FetchLimitExceededError` | `getFeed` の検索が走査件数の上限を超え、結果が欠けている（`VtecxNextError` を継承。`status` は 206。`nextpage` に続きのカーソル、`entries` に取得できた分）。判定は `isFetchLimitExceededError` |
 
 vte.cx がエラーを返すと、メソッドは値を返さずに `VtecxNextError` をスローする（`login` などのログイン系を除く）。データがない場合（204）はエラーではなく `null` を返す。
 
