@@ -121,7 +121,7 @@ setMessageQueue(feed: Entry[], channel: string): Promise<boolean>
 | `title`                          | Push 通知に切り替わった場合のタイトル                                                       |
 | `subtitle`                       | Push 通知に切り替わった場合のサブタイトル（Expo 用）                                        |
 | `content`                        | Push 通知に切り替わった場合の本文。**空なら Push 通知しない**                               |
-| `category`                       | Push 通知に切り替わった場合の data（Expo 用・key-value）。`_$scheme` がキー、`_$label` が値 |
+| `category`                       | Push 通知に切り替わった場合の data（key-value。FCM・Expo とも送られる）。`_$scheme` がキー、`_$label` が値 |
 | `rights`                         | `'true'` を指定すると、**Push 通知に切り替わる場合でも Push 通知しない**                    |
 
 ```typescript

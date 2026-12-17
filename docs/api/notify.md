@@ -67,11 +67,29 @@ pushNotification(
 | `title` | `string?` | 通知タイトル |
 | `subtitle` | `string?` | サブタイトル（Expo のみ） |
 | `imageUrl` | `string?` | 通知に表示する画像の URL（FCM のみ） |
-| `data` | `{[key: string]: string}?` | アプリに渡すデータ（キーと値。Expo のみ） |
+| `data` | `{[key: string]: string}?` | 端末のアプリに渡すデータ（キーと値。値は文字列）。FCM・Expo とも送られる（下記） |
 
 ```typescript
 await vtecxnext.pushNotification('メッセージが届きました', [targetUid], '新しいメッセージ')
 ```
+
+`data` は FCM でも Expo でも、通知と一緒に端末へ送られる。押したときに開く画面の URL などを渡し、アプリ（ウェブなら Service Worker）が通知の `data` から読む。
+
+```typescript
+// 押したら取消依頼の画面を開かせる（Service Worker 側で data.url を見て開く）
+await vtecxnext.pushNotification(
+  '取消依頼が 1 件届きました',
+  uids,
+  '取消依頼が届きました',
+  undefined,
+  undefined,
+  { url: '/site/shipping/cancel-requests' }
+)
+```
+
+- `data` のキー `imageurl` は `imageUrl` 引数が使う（FCM では通知の画像になり、`data` には残らない）。ほかのキーに使わない。
+- FCM の予約語（`from`・`message_type`、`google` や `gcm` で始まるキー）はキーに使えない。
+- キーか値が空のものは送られない。
 
 ---
 
