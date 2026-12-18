@@ -2,7 +2,7 @@
 
 LINE OAuth 連携および TOTP（時刻ベースワンタイムパスワード）の管理を行うメソッド群。
 
-> vte.cx サーバーには Google などのプロバイダーの処理もあるが、vtecxnext から使えるのは LINE だけ。
+> 対応しているソーシャルログインのプロバイダーは LINE だけ。
 
 ---
 
@@ -14,9 +14,24 @@ LINE OAuth 連携および TOTP（時刻ベースワンタイムパスワード�
 oauthLine(): Promise<boolean>
 ```
 
-LINE ログインの認可フローを開始する（LINE の認可画面へリダイレクトするレスポンスを用意する）。不正なリクエストを防ぐため、vte.cx が発行した state を付ける。
+LINE ログインの認可フローを開始する（LINE の認可画面へリダイレクトするレスポンスを用意する）。API Route で呼び出し、`vtecxnext.response()` を返す。
 
-- `/_settings/properties` に `_oauthclient.line.client_id`、`_oauthclient.line.client_secret`、`_oauthclient.line.redirect_uri`（LINE Developers に登録したもの）を設定しておく。設定がないとエラーになる。
+- 不正なリクエストを防ぐため、vte.cx が発行した state を付ける。state はブラウザの Cookie（`VTECX_OAUTH_STATE`、HttpOnly、有効期限10分）にも保存され、コールバック時に照合される。
+- `/_settings/properties` に `_oauthclient.line.client_id`、`_oauthclient.line.client_secret`、`_oauthclient.line.redirect_uri`（LINE Developers に登録したコールバック URL。`oauthCallbackLine` を呼ぶ API Route の URL）を設定しておく。設定がないと `VtecxNextError` がスローされる。
+
+```typescript
+// app/api/loginline/route.ts
+export const GET = async (req: NextRequest): Promise<Response> => {
+  const vtecxnext = new VtecxNext(req)
+  try {
+    await vtecxnext.oauthLine()  // 成功するとリダイレクト情報が保持される
+    return vtecxnext.response()
+  } catch (error) {
+    const status = error instanceof VtecxNextError ? error.status : 503
+    return vtecxnext.response(status, { feed: { title: 'LINE login failed.' } })
+  }
+}
+```
 
 ---
 
@@ -26,10 +41,17 @@ LINE ログインの認可フローを開始する（LINE の認可画面へリ�
 oauthCallbackLine(): Promise<boolean>
 ```
 
-LINE ログインのコールバック処理を行い、セッションを確立する。LINE から渡される `code` / `state` はリクエスト（コンストラクタの `NextRequest`）から読み取られ、state を照合する。
+LINE ログインのコールバック処理を行い、セッションを確立する。LINE から渡される `code` / `state` はリクエスト（コンストラクタの `NextRequest`）から読み取り、Cookie の state と照合する。LINE とのトークン交換は vte.cx が行う（client_secret は Next.js 側に渡らない）。
 
+| 戻り値 | 意味 |
+| --- | --- |
+| `true` | ログイン完了 |
+| `false` | 2 段階認証（TOTP）が必要。続けて [`loginWithTotp`](#loginwithtotptotp-istrusteddevice) を呼び出す |
+
+- 失敗した場合（LINE の認可画面でキャンセルした、state が一致しない、無効（Revoked）にされたユーザーなど）は `VtecxNextError` がスローされる。
 - 初めてログインした LINE ユーザーは、アカウント `{LINEのユーザーID}@@line` で自動的に本登録される。LINE のユーザー ID との対応は `/_oauth/line/` 配下に記録される。
-- 無効（Revoked）にされたユーザーはログインできない。
+- 退会したユーザー、既存アカウントと紐付けた後に仮登録状態になっているユーザーは、ログイン時に本登録し直される。
+- 戻り値に関わらず、`vtecxnext.response()` を返してセッションの Cookie をブラウザに渡すこと。
 
 ---
 
@@ -101,7 +123,7 @@ TOTP を無効化する。`account` を指定するとサービス管理者が�
 loginWithTotp(totp: string, isTrustedDevice: boolean): Promise<StatusMessage>
 ```
 
-TOTP コードを検証してログインを完了する。2 段階認証を設定したユーザーは `login` が `203`（仮認証）を返すので、その後に呼び出す。失敗しても例外はスローされず、戻り値の `status` で判定する。
+TOTP コードを検証してログインを完了する。2 段階認証を設定したユーザーは `login` が `203`（仮認証）を返す（LINE ログインでは `oauthCallbackLine` が `false` を返す）ので、その後に呼び出す。失敗しても例外はスローされず、戻り値の `status` で判定する。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
