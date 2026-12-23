@@ -57,7 +57,9 @@ pushNotification(
 モバイルデバイスへのプッシュ通知を送信する。FCM（Firebase Cloud Messaging）と Expo に対応する。ログインしている必要がある。
 
 - 送信先ユーザーの端末の登録トークンは、`/_user/{uid}/push_notification` エントリの `contributor` の `uri` に `urn:vte.cx:fcm:{登録トークン}` または `urn:vte.cx:expo:{登録トークン}` の形で登録しておく（複数の端末を登録できる）。
-- FCM を使う場合は、Firebase のサービスアカウントの秘密鍵を `/_settings/firebase.json` に登録する。
+- FCM を使う場合は、Firebase プロジェクトのサービスアカウントで接続する。認証方法は次の 2 つ。どちらでも使えるが、両方を設定した場合は `_fcm.serviceaccount` が優先される。
+  - **権限借用（推奨）**: `/_settings/properties` に `_fcm.serviceaccount`（サービスアカウントのメールアドレス）と `_fcm.projectid`（Firebase プロジェクトのプロジェクト ID）を設定する。どちらも必須。あらかじめ、そのサービスアカウントに対する `roles/iam.serviceAccountTokenCreator` を `group:vtecx-group@vte.cx` に付与しておく（手順は [仕様](https://vte.cx/spec.html) の「FCMの接続設定」）。
+  - **秘密鍵 JSON（非推奨）**: サービスアカウントの秘密鍵を `/_settings/firebase.json` に登録する。
 - 同じエントリでバッジ数を管理し、通知のたびに加算する（バッジ数が通知に反映されるのは Expo のみ）。
 
 | 引数 | 型 | 説明 |
