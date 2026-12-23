@@ -93,7 +93,7 @@ vte.cx のデータストア（BDB）に書き込み、同じ内容を BigQuery 
 - **API の成功は「BDB に確定した」ことだけを意味する。** BigQuery への書き込みは後から非同期で行われ、失敗すると `/_bdbq` に記録されて定期的に送り直される。詳細は framework.md の「3.4 BDB と BQ の同時更新（BDBQ）の保証範囲」を参照。
 - フォルダやグループのように、項目の値を持たないエントリは BigQuery に書けない。
 
-### `postBDBQ(feed, uri?, tablenames?, async?)`
+### `postBDBQ(feed, uri?, tablenames?, async?, reCaptchaToken?)`
 
 ```typescript
 postBDBQ(
@@ -101,14 +101,15 @@ postBDBQ(
   uri?: string,
   tablenames?: {[key: string]: string},
   async?: boolean,
+  reCaptchaToken?: string,
 ): Promise<Entry[]|MessageResponse>
 ```
 
-エントリをデータストアと BigQuery に新規登録する。キーのないエントリは `uri` 配下に自動採番する。
+エントリをデータストアと BigQuery に新規登録する。キーのないエントリは `uri` 配下に自動採番する。`reCaptchaToken` は `post` と同じ。
 
 ---
 
-### `putBDBQ(feed, uri?, tablenames?, async?, isbulk?)`
+### `putBDBQ(feed, uri?, tablenames?, async?, isbulk?, reCaptchaToken?)`
 
 ```typescript
 putBDBQ(
@@ -117,10 +118,11 @@ putBDBQ(
   tablenames?: {[key: string]: string},
   async?: boolean,
   isbulk?: boolean,
+  reCaptchaToken?: string,
 ): Promise<Entry[]|MessageResponse>
 ```
 
-エントリをデータストアと BigQuery に登録・更新する。`isbulk` を `true` にすると 1000 件ずつに分けて実行する（全体の一貫性は保証されない）。
+エントリをデータストアと BigQuery に登録・更新する。`isbulk` を `true` にすると 1000 件ずつに分けて実行する（全体の一貫性は保証されない）。`reCaptchaToken` は `put` と同じ。
 
 ---
 

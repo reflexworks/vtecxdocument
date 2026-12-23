@@ -93,7 +93,7 @@
 ### ユーティリティ
 `getParameter` / `hasParameter` / `buffer` / `isBlank` / `null2blank` /
 `checkXRequestedWith` / `setResponseHeader` / `response` / `sendMessage` /
-`property` / `log` / `isVtecxNextError` / `isFetchLimitExceededError` / `verifyRecaptcha` /
+`property` / `log` / `isVtecxNextError` / `isFetchLimitExceededError` / `isRateLimitError` / `verifyRecaptcha` /
 `accesscount` / `storageusage` / `batchjobexectime` / `updateIndex` / `deleteIndex`
 
 ---
@@ -115,6 +115,9 @@ await vtecxnext.init()
 ```
 
 - 接続先は環境変数 `VTECX_URL`・`VTECX_SERVICENAME`・`VTECX_APIKEY` で指定する。最後の引数に `{ vtecxUrl, vtecxServiceName, vtecxApiKey }`（`VtecxNextOptions`）を渡すと、環境変数の代わりに使われる。
+- すべてのリクエストで、利用者の IP アドレスを vte.cx に送る（未ログインの書き込みの回数制限に使われる）。バッチなど、利用者のリクエストがない場合は送らない。値は `x-forwarded-for` ヘッダの先頭。次の場合は `VtecxNextOptions` の `clientIp` で明示する。
+  - 実行環境が `x-forwarded-for` を上書きしない場合（利用者が値を偽装できる。Vercel は上書きする）
+  - 実行環境の前段に Cloudflare などの別のプロキシがある場合（先頭がプロキシの IP アドレスになることがある）
 - 連携先サービスにアクセスする場合（`targetService`）は、環境変数 `SERVICEKEY_{サービス名}` にそのサービスのサービスキーを設定する。サービス名を環境変数名に使えない場合は、`SERVICELINKAGE_{n}` にサービス名、`SERVICEKEY_{n}` にサービスキーを設定する（`n` は 1〜10）。
 - batchjob では、初期化済みのインスタンスが `run` に渡されるので、自分で生成しない（[batchjob.md](../batchjob.md)）。
 
@@ -125,6 +128,7 @@ await vtecxnext.init()
 | `VtecxNextError` | vte.cx がエラーを返した場合など。`status`（HTTP ステータス）と `message`（vte.cx のメッセージ）を持つ |
 | `FetchError` | vte.cx との通信そのものの失敗（`VtecxNextError` を継承。`status` は 500） |
 | `FetchLimitExceededError` | `getFeed` の検索が走査件数の上限を超え、結果が欠けている（`VtecxNextError` を継承。`status` は 206。`nextpage` に続きのカーソル、`entries` に取得できた分）。判定は `isFetchLimitExceededError` |
+| `RateLimitError` | 未ログインでの書き込みが、サービスの設定した回数を超えた（`VtecxNextError` を継承。`status` は 429。`retryAfter` に再試行できるまでの秒数）。判定は `isRateLimitError` |
 
 vte.cx がエラーを返すと、メソッドは値を返さずに `VtecxNextError` をスローする（`login` などのログイン系を除く）。データがない場合（204）はエラーではなく `null` を返す。
 

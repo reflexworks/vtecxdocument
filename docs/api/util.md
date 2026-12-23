@@ -178,6 +178,8 @@ if (!result.valid) {
 }
 ```
 
+**注意:** トークンは 1 回しか検証できない。`put` などの `reCaptchaToken` に渡すトークンは、先に `verifyRecaptcha` で検証しないこと（書き込みが 400 になる）。
+
 ---
 
 ## サービスの状況（サービス管理者のみ）
@@ -270,6 +272,30 @@ isFetchLimitExceededError(e: unknown): e is FetchLimitExceededError
 ```
 
 エラーが `FetchLimitExceededError`（`getFeed` の検索結果が走査件数の上限で欠けた）かどうかを判定する型ガード。`isVtecxNextError` でも `true`（`status` は 206）になるので、先に判定する。使い方は [data.md の getFeed](data.md#getfeeduri-targetservice) を参照。
+
+### `isRateLimitError(e)`
+
+```typescript
+isRateLimitError(e: unknown): e is RateLimitError
+```
+
+エラーが `RateLimitError`（未ログインでの書き込みが、サービスの設定した回数を超えた）かどうかを判定する型ガード。`isVtecxNextError` でも `true`（`status` は 429）になるので、先に判定する。このとき、データは何も書き込まれていない。
+
+```typescript
+import { isRateLimitError } from '@vtecx/vtecxnext'
+
+try {
+  await vtecxnext.put(feed)
+} catch (e) {
+  if (isRateLimitError(e)) {
+    // e.retryAfter : 再試行できるまでの秒数（取得できない場合は undefined）
+    return vtecxnext.response(429, { feed: { title: 'アクセスが集中しています。しばらくしてからお試しください。' } })
+  }
+  throw e
+}
+```
+
+回数の設定は [匿名の書き込みの制限](../framework.md#匿名の書き込みの制限回数recaptcha) を参照。
 
 ---
 

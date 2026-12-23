@@ -886,6 +886,36 @@ ${VTECXNEXT_URL}/change-password?${PASSRESET_TOKEN}</summary>
 
 ---
 
+## 匿名の書き込みの制限（回数・reCAPTCHA）
+
+ACL の `*` で書き込みを許可したフォルダ（`*,CUE` など）には、未ログインの大量投入を止める制限を付けられる。`/_settings/properties` に設定する。設定がなければ制限しない。
+
+```
+_ratelimit.anonymous.write=20/60
+_ratelimit.anonymous.write.total=1000/60
+_captcha.required.anonymous=^/shop/[^/]+/order$
+_captcha.required.anonymous.action=anonymous_write
+```
+
+| キー | 説明 |
+| --- | --- |
+| `_ratelimit.anonymous.write` | 利用者の IP アドレスごとの上限。`{回数}/{秒}` で指定する（例は 60 秒に 20 回） |
+| `_ratelimit.anonymous.write.total` | フォルダ全体の上限。IP アドレスを変えた投入に備える |
+| `_captcha.required.anonymous` | reCAPTCHA を必須にするフォルダの正規表現。書き込むキーか、その上位の階層のどれかに一致すると必須になる |
+| `_captcha.required.anonymous.action` | reCAPTCHA のアクション名（省略時 `anonymous_write`）。画面で `grecaptcha.enterprise.execute` に渡す `action` と同じにする |
+
+- 対象は未ログインでの登録・更新（エントリ、コンテンツ、登録用の署名付き URL の発行）。ログインしていれば制限しない。採番・加算・キャッシュの操作も対象外。
+- 回数は **ACL を設定したフォルダごとに、リクエスト単位**で数える。1 回の `put()` に何件入れても 1 回。
+- 上限を超えると 429 になり、何も書き込まれない。vtecxnext は `RateLimitError` をスローする（[util.md](api/util.md#isratelimiterrore)）。
+- reCAPTCHA のトークンがないか検証に失敗すると 400 になる。トークンは `put` などの引数 `reCaptchaToken` で渡す。**アプリ側で先に `verifyRecaptcha` を呼ばないこと**（トークンは 1 回しか検証できない）。
+- reCAPTCHA の必須化には `_recaptcha.sitekey` の設定が必要。設定がないと、対象フォルダへの未ログインの書き込みが 426 になる。
+- 対応するのはスコア型の reCAPTCHA。チェックボックス型（`_recaptcha.sitekey.v2`）には対応していない。
+- `_ratelimit.anonymous.write` は、利用者の IP アドレスを送る版の vtecxnext が必要。古い版からの書き込みには、フォルダ全体の上限だけが適用される。
+- フォルダ全体の上限に達すると、正規の利用者も書き込めなくなる。通常の最大量より十分に大きくし、reCAPTCHA と併用すること。
+- 設定の書式が誤っていると、未ログインの書き込みが 426 になる。
+
+---
+
 ## 管理画面
 
 管理画面 URL: https://admin.vte.cx/index.html

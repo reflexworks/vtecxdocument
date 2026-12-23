@@ -4,6 +4,8 @@
 
 > アップロード対象のデータは、`VtecxNext` のコンストラクタに `NextRequest` を渡した場合はそのリクエストボディから読み取られる。`NextRequest` を渡していない場合（バッチ・Server Action）は、`arrayBuffer`（`savefiles` は `saFormData`）で本体を渡す。**`NextRequest` を渡している場合は、`arrayBuffer` を指定してもリクエストボディが優先される。**
 
+> アップロードと登録用の署名付き URL のメソッドは、最後の引数に `reCaptchaToken`（省略可）を取る。サービスの設定で必須にしたフォルダへ、未ログインで書き込む場合に指定する（[匿名の書き込みの制限](../framework.md#匿名の書き込みの制限回数recaptcha)）。
+
 ---
 
 ## URL 取得
@@ -24,10 +26,10 @@ const url = await vtecxnext.getcontenturl('/files/image/001')
 
 ## ファイルアップロード
 
-### `savefiles(uri, bysize?, saFormData?)`
+### `savefiles(uri, bysize?, saFormData?, reCaptchaToken?)`
 
 ```typescript
-savefiles(uri: string, bysize?: boolean, saFormData?: FormData): Promise<MessageResponse>
+savefiles(uri: string, bysize?: boolean, saFormData?: FormData, reCaptchaToken?: string): Promise<MessageResponse>
 ```
 
 リクエスト（コンストラクタに渡した `NextRequest`）に含まれるマルチパートフォームデータのファイルを、指定 URI 配下に保存する。フォームの項目名がキーの末尾になる（`{uri}/{項目名}`）。
@@ -39,6 +41,7 @@ savefiles(uri: string, bysize?: boolean, saFormData?: FormData): Promise<Message
 | `saFormData` | `FormData?` | Server Action で受け取った `FormData`（`NextRequest` がない場合に指定） |
 
 - `bysize` を `true` にすると、画像（jpg・png・gif）を登録したときに、プロパティ `_content.bysize.{名前}={ピクセル}` の設定ごとにリサイズした画像を `{元のファイル名}_{名前}.{拡張子}` としてあわせて登録する。
+- ファイルごとに vte.cx へリクエストする。そのため、回数の制限ではファイル 1 つが 1 回と数えられ、`reCaptchaToken` を指定できるのはファイルが 1 つの場合だけ（2 つ以上は 400 をスロー）。
 
 ```typescript
 const result = await vtecxnext.savefiles('/files/image')
@@ -46,10 +49,10 @@ const result = await vtecxnext.savefiles('/files/image')
 
 ---
 
-### `savefilesBySize(uri, saFormData?)`
+### `savefilesBySize(uri, saFormData?, reCaptchaToken?)`
 
 ```typescript
-savefilesBySize(uri: string, saFormData?: FormData): Promise<MessageResponse>
+savefilesBySize(uri: string, saFormData?: FormData, reCaptchaToken?: string): Promise<MessageResponse>
 ```
 
 `savefiles(uri, true, saFormData)` 相当。画像のリサイズ版もあわせて保存する。
@@ -58,10 +61,10 @@ savefilesBySize(uri: string, saFormData?: FormData): Promise<MessageResponse>
 
 ## コンテンツ操作
 
-### `putcontent(uri, filename?, arrayBuffer?)`
+### `putcontent(uri, filename?, arrayBuffer?, reCaptchaToken?)`
 
 ```typescript
-putcontent(uri: string, filename?: string, arrayBuffer?: ArrayBuffer): Promise<Entry[]>
+putcontent(uri: string, filename?: string, arrayBuffer?: ArrayBuffer, reCaptchaToken?: string): Promise<Entry[]>
 ```
 
 コンテンツを指定 URI に保存（上書き）する。`NextRequest` を渡している場合はそのリクエストボディを保存する（`arrayBuffer` は使われない）。Content-Type はリクエストの `content-type` ヘッダが使われる。
@@ -78,17 +81,17 @@ await vtecxnext.putcontent('/files/report/001', 'report.pdf', pdfArrayBuffer)
 
 ---
 
-### `putcontentBySize(uri, arrayBuffer?)`
+### `putcontentBySize(uri, arrayBuffer?, reCaptchaToken?)`
 
 ```typescript
-putcontentBySize(uri: string, arrayBuffer?: ArrayBuffer): Promise<Entry[]>
+putcontentBySize(uri: string, arrayBuffer?: ArrayBuffer, reCaptchaToken?: string): Promise<Entry[]>
 ```
 
 `putcontent` で、画像のリサイズ版もあわせて保存する（`savefiles` の `bysize` と同じ）。
 
 ---
 
-### `postcontent(parenturi, extension?, filename?, arrayBuffer?)`
+### `postcontent(parenturi, extension?, filename?, arrayBuffer?, reCaptchaToken?)`
 
 ```typescript
 postcontent(
@@ -96,6 +99,7 @@ postcontent(
   extension?: string,
   filename?: string,
   arrayBuffer?: ArrayBuffer,
+  reCaptchaToken?: string,
 ): Promise<Entry[]>
 ```
 
@@ -138,10 +142,10 @@ deletecontent(uri: string): Promise<Entry>
 
 大容量ファイルの直接アップロード・ダウンロード向け。クライアントが署名付き URL を使って直接 GCS などと通信するため、サーバーを経由しない。戻り値は `ContentSignedUrl` 型。
 
-### `getSignedUrlToPutContent(uri, filename?)`
+### `getSignedUrlToPutContent(uri, filename?, reCaptchaToken?)`
 
 ```typescript
-getSignedUrlToPutContent(uri: string, filename?: string): Promise<ContentSignedUrl>
+getSignedUrlToPutContent(uri: string, filename?: string, reCaptchaToken?: string): Promise<ContentSignedUrl>
 ```
 
 PUT（上書き保存）用の署名付き URL を発行する。
@@ -152,13 +156,14 @@ const signed = await vtecxnext.getSignedUrlToPutContent('/files/video/001', 'mov
 
 ---
 
-### `getSignedUrlToPostContent(parenturi, extension?, filename?)`
+### `getSignedUrlToPostContent(parenturi, extension?, filename?, reCaptchaToken?)`
 
 ```typescript
 getSignedUrlToPostContent(
   parenturi: string,
   extension?: string,
   filename?: string,
+  reCaptchaToken?: string,
 ): Promise<ContentSignedUrl>
 ```
 

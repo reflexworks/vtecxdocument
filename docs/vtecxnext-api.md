@@ -116,6 +116,8 @@ const info = await vtecxnext.pagination('/crm/customer?l=25', '1,50')
 → 一覧は [api/data.md](api/data.md) ／ まとめ方の方針は [framework.md](framework.md#データ登録更新)
 
 `post` はキーを自動採番、`put` はキー（`link` の `___href`）を指定して登録・更新する。
+未ログインの書き込みには、サービスの設定で回数の上限と reCAPTCHA を付けられる（[framework.md](framework.md#匿名の書き込みの制限回数recaptcha)）。上限を超えると `RateLimitError`（429）をスローする。
+
 **複数エントリは1回の `put()` にまとめること。**
 
 ```typescript

@@ -96,10 +96,15 @@ countResponse(uri: string, targetService?: string): Promise<VtecxResponse<Messag
 
 ## データ登録・更新
 
-### `post(feed, uri?, targetService?)`
+### `post(feed, uri?, targetService?, reCaptchaToken?)`
 
 ```typescript
-post(feed: Entry[], uri?: string, targetService?: string): Promise<Entry[]|MessageResponse>
+post(
+  feed: Entry[],
+  uri?: string,
+  targetService?: string,
+  reCaptchaToken?: string,
+): Promise<Entry[]|MessageResponse>
 ```
 
 エントリを新規登録する。キーを指定しないエントリは、`uri` 配下に vte.cx が自動採番する。すでに同じキーのエントリがある場合はエラーになる。
@@ -109,10 +114,11 @@ post(feed: Entry[], uri?: string, targetService?: string): Promise<Entry[]|Messa
 | `feed` | `Entry[]` | 登録するエントリの配列 |
 | `uri` | `string?` | 自動採番するときの親 URI（省略可） |
 | `targetService` | `string?` | 連携サービス名（省略可） |
+| `reCaptchaToken` | `string?` | reCAPTCHA トークン。サービスの設定で必須にしたフォルダへ、未ログインで書き込む場合に指定（[匿名の書き込みの制限](../framework.md#匿名の書き込みの制限回数recaptcha)） |
 
 ---
 
-### `put(feed, isbulk?, parallel?, async?, targetService?)`
+### `put(feed, isbulk?, parallel?, async?, targetService?, reCaptchaToken?)`
 
 ```typescript
 put(
@@ -121,6 +127,7 @@ put(
   parallel?: boolean,
   async?: boolean,
   targetService?: string,
+  reCaptchaToken?: string,
 ): Promise<Entry[]|MessageResponse>
 ```
 
@@ -143,9 +150,11 @@ await vtecxnext.put([
 | `parallel` | `boolean?` | `isbulk` のとき、分割した単位を並列に実行する（省略時は直列）|
 | `async` | `boolean?` | `isbulk` のとき、完了を待たずに戻る |
 | `targetService` | `string?` | 連携サービス名（省略可） |
+| `reCaptchaToken` | `string?` | reCAPTCHA トークン。サービスの設定で必須にしたフォルダへ、未ログインで書き込む場合に指定（[匿名の書き込みの制限](../framework.md#匿名の書き込みの制限回数recaptcha)） |
 
 - `isbulk` を `true` にすると、**エントリを 1 件ずつ別のトランザクションで確定する**（`parallel` で並列か直列かを選ぶ）。**エントリ間の一貫性は保証されない。**
 - エントリの `id` に `?_delete` を付けると、そのエントリを同じトランザクションで削除する（`deleteEntries` と同じ）。
+- 未ログインでの書き込みが、サービスの設定した回数を超えると `RateLimitError`（429）をスローする。何も書き込まれない。扱い方は [util.md の isRateLimitError](util.md#isratelimiterrore) を参照。
 
 #### 数値項目の加算（`?_increment`）
 
