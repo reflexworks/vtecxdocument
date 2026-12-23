@@ -805,7 +805,9 @@ _mail.smtp.auth=true
 
 | キー                  | 説明                                         |
 | --------------------- | -------------------------------------------- |
-| `_recaptcha.sitekey`  | reCAPTCHA Enterprise（スコア型）のサイトキー。チェックボックス型は `_recaptcha.sitekey.v2`。Enterprise を使う場合は `_recaptcha.projectid` と、`/_settings/recaptcha.json` のサービスアカウントの秘密鍵も必要。どちらのサイトキーもない場合は従来の reCAPTCHA（`_recaptcha.secretkey`） |
+| `_recaptcha.sitekey`  | reCAPTCHA Enterprise（スコア型）のサイトキー。チェックボックス型は `_recaptcha.sitekey.v2`。Enterprise を使う場合は `_recaptcha.projectid` と、サービスアカウントの設定（下記）も必要。どちらのサイトキーもない場合は従来の reCAPTCHA（`_recaptcha.secretkey`） |
+| `_recaptcha.projectid` | reCAPTCHA Enterprise のサイトキーを作成した Google Cloud プロジェクトの ID |
+| `_recaptcha.serviceaccount` | reCAPTCHA Enterprise に接続するサービスアカウントのメールアドレス（権限借用。推奨） |
 | `_mail.user`          | SMTPユーザー名（SendGrid は固定値 `apikey`）。省略時は `_mail.from` |
 | `_mail.password`      | SMTPパスワード（SendGrid APIキー）           |
 | `_mail.from`          | 送信元メールアドレス                         |
@@ -815,6 +817,11 @@ _mail.smtp.auth=true
 | `_mail.transport.protocol` | `smtp` または `smtps`。ポート 587（STARTTLS）を使う場合は `smtp`。`smtps` にすると `_mail.smtp.port` は使われず、SSL の 465 番に接続する |
 | `_mail.smtp.auth`     | SMTP 認証を行うか（省略時 `true`）           |
 | `_mail.smtp.starttls.enable` | STARTTLS を行うか（省略時 `true`）     |
+
+reCAPTCHA Enterprise に接続するサービスアカウントの認証方法は次の 2 つ。どちらでも使えるが、両方を設定した場合は `_recaptcha.serviceaccount` が優先される。
+
+- **権限借用（推奨）**: `_recaptcha.serviceaccount` と `_recaptcha.projectid` を設定する。どちらも必須。あらかじめ、そのサービスアカウントに対する `roles/iam.serviceAccountTokenCreator` を `group:vtecx-group@vte.cx` に付与しておく（手順は [仕様](https://vte.cx/spec.html) の「reCAPTCHA Enterpriseの接続設定」）。
+- **秘密鍵 JSON（非推奨）**: サービスアカウントの秘密鍵を `/_settings/recaptcha.json` に登録する。
 
 ### `/_settings/adduser` — ユーザー登録確認メール
 
