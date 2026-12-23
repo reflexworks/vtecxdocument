@@ -23,7 +23,10 @@ getBQ(sql: string, values?: any[], parent?: string): Promise<any>
 
 BigQuery にクエリを実行し、結果を取得する（`execBQ` と同じ処理）。
 
-- 接続先は `/_settings/properties` の `_bigquery.projectid`・`_bigquery.dataset`・`_bigquery.location`（既定 `asia-northeast1`）と、`/_settings/bigquery.json` のサービスアカウントの秘密鍵で決まる。
+- 接続先は `/_settings/properties` の `_bigquery.projectid`・`_bigquery.dataset`・`_bigquery.location`（既定 `asia-northeast1`）で決まる。
+- 接続に使うサービスアカウントの認証方法は次の 2 つ。どちらでも使えるが、両方を設定した場合は `_bigquery.serviceaccount` が優先される。
+  - **権限借用（推奨）**: `/_settings/properties` の `_bigquery.serviceaccount` にサービスアカウントのメールアドレスを設定する。`_bigquery.projectid` も必須。あらかじめ、そのサービスアカウントに対する `roles/iam.serviceAccountTokenCreator` を `group:vtecx-group@vte.cx` に付与しておく（手順は [仕様](https://vte.cx/spec.html) の「BigQuery接続設定」）。
+  - **秘密鍵 JSON（非推奨）**: サービスアカウントの秘密鍵を `/_settings/bigquery.json` に登録する。
 - 1 回のクエリで読み込めるデータ量には上限（既定 10GiB）があり、超えるとエラーになる。プロパティ `_bigquery.maximumBytesBilled`（バイト）で変更できる。
 
 ```typescript
