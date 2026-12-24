@@ -90,7 +90,7 @@ deleteBQ(keys: string[], async?: boolean, tablenames?: {[key: string]: string}):
 
 vte.cx のデータストア（BDB）に書き込み、同じ内容を BigQuery にも書き込む。BDB への書き込みには通常どおり ACL が適用される。
 
-- **API の成功は「BDB に確定した」ことだけを意味する。** BigQuery への書き込みは後から非同期で行われ、失敗すると `/_bdbq` に記録されて定期的に送り直される。詳細は framework.md の「3.4 BDB と BQ の同時更新（BDBQ）の保証範囲」を参照。
+- **API の成功は「BDB に確定した」ことだけを意味する。** BigQuery への書き込みは後から非同期で行われる。失敗やサーバの異常終了で届かなかった分は、BDB の更新と同時に作られる `/_bdbq` の記録をもとに、定期的に送り直される。詳細は framework.md の「3.4 BDB と BQ の同時更新（BDBQ）の保証範囲」を参照。
 - フォルダやグループのように、項目の値を持たないエントリは BigQuery に書けない。
 
 ### `postBDBQ(feed, uri?, tablenames?, async?, reCaptchaToken?)`
@@ -106,6 +106,8 @@ postBDBQ(
 ```
 
 エントリをデータストアと BigQuery に新規登録する。キーのないエントリは `uri` 配下に自動採番する。`reCaptchaToken` は `post` と同じ。
+
+戻り値は登録したエントリの配列。`async` を `true` にした場合はメッセージ（`{ feed: { title: 'Accepted.' } }`）。
 
 ---
 
@@ -123,6 +125,11 @@ putBDBQ(
 ```
 
 エントリをデータストアと BigQuery に登録・更新する。`isbulk` を `true` にすると 1000 件ずつに分けて実行する（全体の一貫性は保証されない）。`reCaptchaToken` は `put` と同じ。
+
+戻り値は更新したエントリの配列。次の場合はメッセージ。
+
+- `async` が `true`: `{ feed: { title: 'Accepted.' } }`
+- `isbulk` が `true`（`async` は `false`）: `{ feed: { title: 'Updated.' } }`
 
 ---
 
