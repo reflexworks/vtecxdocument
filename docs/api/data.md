@@ -247,7 +247,7 @@ getPageWithPagination(uri: string, num: number, targetService?: string): Promise
 `num=1` のとき自動的に `pagination()` を呼び出してカーソルを作成し、指定ページのデータを返す。データなし・存在しないページの場合は `undefined`。
 
 - `num=1` のときに作るのは 1〜7 ページ分のカーソル。続きがある場合は、次の 7 ページ分ずつのカーソル作成を**待たずに**裏で続ける（メモリソートの場合を除く）。
-- そのため、`num=1` を呼んだ直後に大きいページ番号を指定すると、まだカーソルがなく `undefined` になることがある。
+- そのため、`num=1` を呼んだ直後に大きいページ番号を指定すると、まだカーソルがなく、ステータス 400（`Please make a pagination index in advance.`）の `VtecxNextError` がスローされることがある。`undefined` にはならない。
 
 ```typescript
 const n = parseInt(vtecxnext.getParameter('n') ?? '1', 10)
