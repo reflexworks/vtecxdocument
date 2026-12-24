@@ -278,7 +278,34 @@ const info = await vtecxnext.pagination('/crm/customer?l=25', '1,50')
 getPage(uri: string, num: number, targetService?: string): Promise<Entry[]|undefined>
 ```
 
-作成済みカーソルを使って指定ページのデータを取得する。`pagination()` 実行後に使用。カーソルがないページを指定すると 400（`There is no designated page.`）。
+作成済みカーソルを使って指定ページのデータを取得する。`pagination()` 実行後に使用。次の場合は 400 の `VtecxNextError` がスローされる。
+
+- カーソルをまだ作成していないページを指定した: `Please make a pagination index in advance.`
+- 最終ページを超えるページを指定した: `There is no designated page.` で始まるメッセージ（`getPageWithPagination` では、このエラーはスローされず `undefined` が返る）
+
+---
+
+### カーソル作成中の待ち時間
+
+同じユーザーが同じ検索条件のカーソルを作成している間（一覧の読み込み中に再読み込みした場合など）は、サーバーが作成の完了を待つ。待ち時間の既定は約 6 秒（500 ミリ秒 × 12 回）。
+
+| 呼び出し | カーソル作成中の動作 | 待ち時間を超えた場合 |
+| --- | --- | --- |
+| 1 ページ目からの `pagination()`、`getPageWithPagination(uri, 1)` | 完了を待って、カーソルを作り直す | 409（`Pagination locked.` で始まるメッセージ） |
+| 2 ページ目以降からの `pagination()` | 待たずに 409（同上） | — |
+| `getPage()` | 完了を待って、ページを返す。メモリソートの完了も待つ | 400（`This process is still in progress. Please wait.`） |
+
+- 上の表はログイン済みの場合。未ログインの場合、カーソルは未ログインのユーザー全員で共有し、`pagination()` は開始ページによらず完了を待って作成済みのカーソルを使う。待ち時間を超えると 400（`This process is still in progress. Please wait.`）。
+- この 409 はデータ更新の競合ではない。読み取りなので、少し待ってそのまま再実行してよい。画面には「読み込み中です。少し待ってから更新してください」のように案内する。
+
+待ち時間は `/_settings/properties` で変更できる。件数が多く、上のエラーが頻発する場合に調整する。
+
+| 設定（`/_settings/properties`） | 説明 | 既定値 |
+| --- | --- | --- |
+| `_processing.get.retry.count` | 待つ回数 | `12` |
+| `_processing.get.retry.waitmillis` | 1 回あたりの待ち時間（ミリ秒） | `500` |
+
+- 待っている間はレスポンスが返らない。長くする場合は、呼び出し元のタイムアウトより短くする。
 
 ---
 
