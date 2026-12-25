@@ -57,7 +57,7 @@ export const GET = async (req: NextRequest): Promise<Response> => {
 → 一覧は [api/auth.md](api/auth.md)
 
 ```typescript
-const uid = await vtecxnext.uid()          // ログインユーザーの UID（未ログインは 401 をスロー）
+const uid = await vtecxnext.uid()          // ログインユーザーの UID（未ログインは 403 か 401 をスロー）
 const email = await vtecxnext.account()    // アカウント名（メールアドレス）
 const serviceName = await vtecxnext.service()  // サービス名
 
@@ -328,6 +328,7 @@ if (isVtecxNextError(e)) {
 | --- | --- | --- |
 | 204 | データなし（エラーではない。スローされない） | 戻り値が `null` |
 | 400 | 入力エラー。`Property 'contributor' is not writeable.`、template の範囲外（`Minimum number of '…' not met.`）など | 更新で contributor を送っていないか、値の範囲を確認する |
-| 401 | 未ログイン（セッション切れ）で `uid()` などを呼んだ、認証失敗 | ログイン画面へ |
-| 403 | 権限なし（未ログインで保護されたデータにアクセスした場合も 403） | ACL を確認する。未ログインならログイン画面へ |
+| 401 | 認証失敗、セッションが無効（期限切れなど） | `uid()` で確かめ、未ログインならログイン画面へ |
+| 403 | 権限なし。セッションの Cookie がない未ログインも 403（`uid()` などを含む） | `uid()` で確かめ、未ログインならログイン画面へ。ログイン中なら ACL を確認する（[framework.md](framework.md#401403-レスポンスへの対応)） |
 | 409 | リビジョン不一致、または同じキーへの同時書き込み | 最新を読み直して再実行する |
+| 409（`Pagination locked.`） | 同じ検索条件のページングのカーソルを作成中 | 少し待ってそのまま再実行する |

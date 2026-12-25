@@ -14,6 +14,8 @@ isLoggedin(): Promise<boolean>
 
 現在のリクエストがログイン済みかどうかを返す。
 
+- 内部で `uid()` を呼び、**どんな理由で失敗しても `false` を返す**（通信の一時的な失敗も含む）。`false` を理由にログイン画面へ移す場合は、`uid()` を呼んでステータスで判定する（[framework.md](../framework.md#401403-レスポンスへの対応)）。
+
 ---
 
 ### `uid()`
@@ -22,7 +24,7 @@ isLoggedin(): Promise<boolean>
 uid(): Promise<string>
 ```
 
-ログインユーザーの UID を返す。未ログインの場合は 401 の `VtecxNextError` をスローする。
+ログインユーザーの UID を返す。未ログインの場合は `VtecxNextError` をスローする。ステータスは、セッションの Cookie がなければ **403**、Cookie はあるがセッションが無効（期限切れなど）なら **401**。通信に失敗した場合は `FetchError` をスローする。
 
 ```typescript
 const uid = await vtecxnext.uid()
@@ -36,7 +38,7 @@ const uid = await vtecxnext.uid()
 account(): Promise<string>
 ```
 
-ログインユーザーのアカウント名（メールアドレス）を返す。
+ログインユーザーのアカウント名（メールアドレス）を返す。未ログインの場合は `uid()` と同じ。
 
 ---
 
@@ -46,7 +48,7 @@ account(): Promise<string>
 service(): Promise<string>
 ```
 
-現在のサービス名を返す。
+現在のサービス名を返す。未ログインの場合は `uid()` と同じ。
 
 ```typescript
 const serviceName = await vtecxnext.service()
@@ -70,7 +72,7 @@ vte.cx サーバーの現在日時を文字列で返す。
 rxid(): Promise<string>
 ```
 
-ログインユーザーの RXID（一度だけ使える認証用トークン）を発行して返す。`loginWithRxid` や、メール本文の `${RXID}` と同じ種類のトークン。
+ログインユーザーの RXID（一度だけ使える認証用トークン）を発行して返す。`loginWithRxid` や、メール本文の `${RXID}` と同じ種類のトークン。未ログインの場合は `uid()` と同じ。
 
 ---
 
@@ -80,7 +82,7 @@ rxid(): Promise<string>
 whoami(): Promise<Entry[]>
 ```
 
-ログインユーザーのユーザーエントリ（`/_user/{uid}`）を返す。`title` がアカウント、`subtitle` がニックネーム、`summary` がステータス、`contributor` の `email` がメールアドレス。未ログインの場合は 401。
+ログインユーザーのユーザーエントリ（`/_user/{uid}`）を返す。`title` がアカウント、`subtitle` がニックネーム、`summary` がステータス、`contributor` の `email` がメールアドレス。未ログインの場合は `uid()` と同じ。
 
 ---
 
