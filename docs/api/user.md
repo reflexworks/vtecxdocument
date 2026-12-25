@@ -255,6 +255,9 @@ revokeuser(account: string, isDeleteGroups?: boolean): Promise<Entry>
 
 ユーザーを無効化する（ステータスが `Revoked` になり、ログイン不可になる）。ユーザー管理者、または対象ユーザーを登録したグループ管理者が実行できる。`isDeleteGroups` を `true` にすると、参加中のグループからも外す。
 
+- 無効にしたユーザーは、ログイン済みのセッションでも次のリクエストから 401 になる。
+- **`isDeleteGroups` を `true` にすると、グループ管理者がそのユーザーを操作するための ACL も外れる。** 以後、グループ管理者は `activateuser` で有効に戻せない（ユーザー管理者は戻せる）。グループ管理者が後で有効に戻す可能性がある場合は、`isDeleteGroups` を指定しない。
+
 ---
 
 ### `revokeusers(accounts?, uids?, isDeleteGroups?)`
@@ -263,7 +266,7 @@ revokeuser(account: string, isDeleteGroups?: boolean): Promise<Entry>
 revokeusers(accounts?: string[], uids?: string[], isDeleteGroups?: boolean): Promise<Entry[]>
 ```
 
-複数ユーザーを一括無効化する。
+複数ユーザーを一括無効化する。`isDeleteGroups` の注意点は `revokeuser` と同じ。
 
 ---
 
@@ -273,7 +276,7 @@ revokeusers(accounts?: string[], uids?: string[], isDeleteGroups?: boolean): Pro
 activateuser(account: string): Promise<Entry>
 ```
 
-無効化されたユーザーを有効化する（ステータスを `Activated` に戻す）。実行できるユーザーは `revokeuser` と同じ。
+無効化されたユーザーを有効化する（ステータスを `Activated` に戻す）。実行できるユーザーは `revokeuser` と同じ。ただし、`isDeleteGroups` を `true` にして無効化したユーザーは、グループ管理者では有効化できない。
 
 ---
 

@@ -186,7 +186,8 @@ getPasskeys(account?: string): Promise<Entry[]>
 
 ログインユーザーが登録した Passkey の一覧を返す。登録がない場合は `null`。
 
-- `account` を指定すると、そのユーザーの一覧を返す。ユーザー管理者（`/_group/$useradmin` のメンバー）のみ指定できる。
+- `account` を指定すると、そのユーザーの一覧を返す。他のユーザーを指定できるのは、ユーザー管理者（`/_group/$useradmin` のメンバー）と、対象ユーザーを登録したグループ管理者（[`revokeuser`](user.md#revokeuseraccount-isdeletegroups) を実行できるグループ管理者と同じ）。権限がない場合は 403。
+- グループ管理者は、サービス管理者（`/_group/$admin`）とユーザー管理者の一覧は取得できない（403）。
 
 返るエントリの内容:
 
@@ -221,11 +222,13 @@ Passkey を 1 件削除する。存在しない場合はエラー。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
-| `credentialId` | `string` | 削除する Passkey の credentialId。`account` を指定した場合のみ `*`（そのユーザーの Passkey をすべて削除）を指定できる |
-| `account` | `string?` | 対象ユーザーのアカウント。ユーザー管理者のみ指定できる（端末を紛失したユーザーの救済など） |
+| `credentialId` | `string` | 削除する Passkey の credentialId。`account` に他のユーザーを指定した場合のみ `*`（そのユーザーの Passkey をすべて削除）を指定できる |
+| `account` | `string?` | 対象ユーザーのアカウント。他のユーザーを指定できる条件は [`getPasskeys`](#getpasskeysaccount) と同じ（端末を紛失したユーザーの救済など） |
 
 - ブラウザや端末側に保存された Passkey は削除されない。削除後にその Passkey でログインしようとすると認証失敗になる。ユーザーには端末側の削除も案内する。
+- 対象ユーザーのログイン中のセッションは、Passkey を削除しても切れない。
 - ユーザーを削除すると、そのユーザーの Passkey も削除される。
+- Passkey のエントリ（`/_user/{uid}/passkey` 配下）とメールアドレス変更日時のエントリ（`/_user/{uid}/email_changed`）は、`put` や `deleteEntry` などで直接変更できない（403）。サービス管理者による削除だけは可能。
 
 ---
 

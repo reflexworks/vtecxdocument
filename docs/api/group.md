@@ -140,7 +140,7 @@ createGroupadmin(createGroupadminInfos: CreateGroupadminInfo[]): Promise<Message
 
 - グループ `/_group/{グループ名}` と、管理用のグループ `/_group/$groupadmin_{グループ名}` を作り、指定したユーザーを両方に参加させる。
 - グループ名は `$` で始められず、`/` も含められない。管理者に指定できるのは本登録（Activated）のユーザーだけ。
-- グループ管理者は、`adduserByGroupadmin` でユーザーを登録し、そのユーザーのステータス変更・パスワード変更・削除ができる（`user.md` 参照）。
+- グループ管理者は、`adduserByGroupadmin` でユーザーを登録し、そのユーザーのステータス変更・パスワード変更・削除（`user.md` 参照）、TOTP の解除（`oauth.md` 参照）、Passkey の一覧取得・削除（`passkey.md` 参照）ができる。
 
 ```typescript
 type CreateGroupadminInfo = {

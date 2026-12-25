@@ -113,7 +113,13 @@ await vtecxnext.createTotp({ feed: { title: '123456' } })
 deleteTotp(account?: string): Promise<MessageResponse>
 ```
 
-TOTP を無効化する。`account` を指定するとサービス管理者が対象ユーザーの TOTP を解除する。省略時は自分自身。
+TOTP を無効化する。省略時は自分自身。
+
+- `account` に他のユーザーを指定できるのは、ユーザー管理者（`/_group/$useradmin`）と、対象ユーザーを登録したグループ管理者（[`revokeuser`](user.md#revokeuseraccount-isdeletegroups) を実行できるグループ管理者と同じ）。権限がない場合は 403。
+- グループ管理者は、サービス管理者（`/_group/$admin`）とユーザー管理者の TOTP を解除できない（403）。
+- 他のユーザーの TOTP を解除すると、そのユーザーの信頼済みデバイスもすべて無効になる。端末を失くしたユーザーの TOTP を管理者が解除する場合に、失くした端末で TOTP が省略されるのを防ぐため。自分の TOTP を解除した場合は無効にならないので、必要なら [`changeTdid`](#changetdid) を呼ぶ。
+- 対象ユーザーのログイン中のセッションは、解除しても切れない。
+- TOTP・信頼済みデバイスのエントリ（`/_user/{uid}/totp`、`totp_temp`、`trusted_device`）は、`put` や `deleteEntry` などで直接変更できない（403）。登録・解除には専用のメソッドを使う。サービス管理者による削除だけは可能。
 
 ---
 
@@ -123,7 +129,10 @@ TOTP を無効化する。`account` を指定するとサービス管理者が�
 loginWithTotp(totp: string, isTrustedDevice: boolean): Promise<StatusMessage>
 ```
 
-TOTP コードを検証してログインを完了する。2 段階認証を設定したユーザーは `login` が `203`（仮認証）を返す（LINE ログインでは `oauthCallbackLine` が `false` を返す）ので、その後に呼び出す。失敗しても例外はスローされず、戻り値の `status` で判定する。
+TOTP コードを検証してログインを完了する。2 段階認証を設定したユーザーは `login` が `203`（仮認証）を返す（LINE ログインでは `oauthCallbackLine` が `false` を返す）ので、その後に同じセッション（Cookie）で呼び出す。失敗しても例外はスローされず、戻り値の `status` で判定する。
+
+- 成功すると `200`。**ワンタイムコードが誤っている場合は `401` ではなく、再び `203` が返る**（仮ログインのまま）。
+- 成功するまでは仮ログインの状態で、ほかのメソッドは `status` が 203 の `VtecxNextError` をスローする（認証を行わない `now()` を除く）。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
@@ -133,6 +142,13 @@ TOTP コードを検証してログインを完了する。2 段階認証を設�
 ```typescript
 await vtecxnext.loginWithTotp('123456', false)
 ```
+
+#### 信頼済みデバイス
+
+`isTrustedDevice` を `true` にして成功すると、信頼済みデバイス ID（TDID）がブラウザの Cookie（`TDID`）に保存される。
+
+- 有効期間は約 10 年。ログイン時だけでなく、ログイン中のリクエストのたびに延長される。
+- TDID はユーザーごとに 1 つで、信頼済みにしたすべての端末で共通。端末ごとに解除することはできない。まとめて無効にするには [`changeTdid`](#changetdid) を使う。
 
 ---
 
