@@ -328,17 +328,61 @@ await vtecxnext.put([entry])
 
 ---
 
-### 403 レスポンスへの対応
+### 401・403 レスポンスへの対応
 
-フレームワークが 403 を返した場合、クライアントはセッション切れまたは権限不足として処理する。
+403 は、未ログイン（セッション切れを含む）でも、ログイン中の権限不足でも返る。**401・403 を受けただけでログイン画面へ移さない。** ログイン中でも、1 回の権限エラーで作業中の画面から追い出してしまう。`uid()` でログイン状態を確かめ、それも 401・403 のときだけ移す。
+
+| 状態 | `uid()` など、ログインが前提のメソッド | 権限のないデータへのアクセス |
+| --- | --- | --- |
+| Cookie がない（未ログイン、ログアウト後、Cookie の期限切れ） | 403 | 403 |
+| Cookie はあるが、セッションが無効 | 401 | 401 |
+| ログイン中 | 成功 | 403 |
+
+- セッションの有効時間はプロパティ `_session.minute`（既定 30 分）。ログイン中のリクエストのたびに、セッションと Cookie の期限が延びる。Cookie も同じ長さで消えるため、**セッション切れの多くは 401 ではなく 403 になる**。401 だけをセッション切れとして扱わない。
+- 延びた期限は、API ルートが `vtecxnext.response()` で返したときにブラウザの Cookie へ反映される。自分で作った `Response` を返すと、その分は延びない。
+- セッションの Cookie は、同じブラウザのタブで共有する。別のタブでログアウトすると、開いたままの画面も未ログインになる。
+
+ログイン状態を確かめる API ルート:
 
 ```typescript
-if (error?.status === 401 || error?.status === 403) {
-  router.push("/login")
+// app/api/session/route.ts
+import { NextRequest } from "next/server"
+import { VtecxNext, isVtecxNextError } from "@vtecx/vtecxnext"
+
+export const GET = async (req: NextRequest): Promise<Response> => {
+  const vtecxnext = new VtecxNext(req)
+  const result = vtecxnext.checkXRequestedWith()
+  if (result) return result
+  try {
+    await vtecxnext.uid()
+    return vtecxnext.response(200, { feed: { title: "ok" } })
+  } catch (e) {
+    // 未ログインは 401・403。通信の失敗などは未ログインにしない
+    const isLoggedOut = isVtecxNextError(e) && (e.status === 401 || e.status === 403)
+    return vtecxnext.response(isLoggedOut ? 401 : 503, {
+      feed: { title: isLoggedOut ? "Unauthorized." : "Failed to check the session." },
+    })
+  }
 }
 ```
 
-> 未ログインで `uid()` などを呼ぶと 401、未ログインで権限のないデータにアクセスすると 403 になる。
+画面側:
+
+```typescript
+/** 401・403 を受けたときに呼ぶ。未ログインならログイン画面へ移して true を返す */
+export const redirectIfLoggedOut = async (status: number): Promise<boolean> => {
+  if (status !== 401 && status !== 403) return false
+  const res = await fetch("/api/session", {
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+  }).catch(() => null)
+  if (res?.status !== 401) return false // ログイン中、または確認できない → 移さない
+  window.location.replace("/login")
+  return true
+}
+```
+
+- `false` のときは、呼び出し元でエラーを表示する。定期的な取得など、利用者が操作していない通信の失敗は表示しなくてよい。
+- API ルートで `uid().catch(() => null)` のように失敗をまとめて未ログインにしない。通信の一時的な失敗でも、ログイン画面へ移ってしまう。`isLoggedin()` も同じ（どんな失敗でも `false` を返す）。
 
 ---
 
@@ -1354,8 +1398,16 @@ const entry = {
 
 **対処**:
 
-- 未ログイン（セッション切れ） → ログイン画面へ自動遷移
+- 未ログイン（セッション切れ）→ `uid()` で確かめてから、ログイン画面へ移す（「401・403 レスポンスへの対応」）
 - `folderacls.json` のパスに権限が付与されていない → 権限設定を見直して `pnpm upload:folderacls` を再実行
+
+**原因の見分け方**: vte.cx のログで、メッセージと `[subMessage]` を見る（`[subMessage]` はクライアントには返らない）。
+
+| ログ | 原因 |
+| --- | --- |
+| `Access denied. uid = {UID}, uri = {キー}` | そのユーザーに、`uri` への ACL の権限がない。`uid` が空または `null` なら未ログイン |
+| `Access denied.` ＋ `Authentication is required.` | 未ログインで、`uid()` などログインが前提のメソッドを呼んだ |
+| `Access denied.` ＋ `APIKey is required.` / `APIKey is invalid.` | 環境変数 `VTECX_APIKEY` が未設定、または誤っている |
 
 > localhost と `https://{サービス名}.vte.cx` はセッションが独立している。localhost で確認する場合は localhost でログインし直す必要がある。
 
@@ -1363,7 +1415,7 @@ const entry = {
 
 ### 401 Unauthorized
 
-**原因**: 認証情報が間違っている（IDまたはパスワードの誤り）。または、未ログイン（セッション切れを含む）で `uid()`・`whoami()` など、ログインが前提のメソッドを呼んだ。
+**原因**: 認証情報が間違っている（IDまたはパスワードの誤り）。または、送られたセッションが無効（期限切れなど）。セッションの Cookie がない場合は、401 ではなく 403 になる（「401・403 レスポンスへの対応」）。
 
 `login()` は失敗しても例外をスローせず、戻り値の `status` に 401 を返す。
 
@@ -1386,12 +1438,13 @@ if (entry == null) {
 
 ### 409 Conflict
 
-**原因**: 次のどちらか。
+**原因**: 次のいずれか。
 
 - `id`（リビジョン）が不一致（楽観的排他制御）
 - 同じキーへの書き込みが同時に来た（`id` を省略していても起きる。§8）
+- 同じ検索条件のページングのカーソルを作成中（`Pagination locked.` で始まるメッセージ。[api/data.md](api/data.md#カーソル作成中の待ち時間)）
 
-**対処**: `getEntry` で最新取得し `id` を更新してから再 PUT する。同時書き込みの場合は、少し待って再実行する。
+**対処**: `getEntry` で最新取得し `id` を更新してから再 PUT する。同時書き込みの場合は、少し待って再実行する。ページングの場合はデータの競合ではないので、少し待ってそのまま再実行する。
 
 ---
 
